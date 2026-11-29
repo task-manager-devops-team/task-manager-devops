@@ -1,0 +1,203 @@
+// Faux serveur pour tester le frontend sans le backend.
+// Lancement (depuis frontend) : node mock/mock-api.js
+// Il respecte le meme contrat que le backend Spring Boot (/api/tasks, /api/users, /api/stats)
+// et simule l'API d'authentification prevue (/api/auth/...).
+const http = require('http');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 8080;
+const STATUSES = ['TODO', 'IN_PROGRESS', 'DONE'];
+const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'];
+
+// ---------- Donnees en memoire (remises a zero a chaque lancement) ----------
+const users = [
+  { id: 1, name: 'Marwa', email: 'marwa@test.com', password: 'Test1234!', role: 'CHEF_PROJET' },
+  { id: 2, name: 'Wiam', email: 'wiam@test.com', password: 'Test1234!', role: 'MEMBRE' },
+];
+const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+let tasks = [
+  { id: 1, title: 'Configurer le pipeline CI', description: 'Jobs backend et frontend', priority: 'HIGH', dueDate: day(-3), status: 'DONE', archived: false, assigneeId: 2 },
+  { id: 2, title: 'Ajouter le scan Trivy', description: 'Bloquer HIGH et CRITICAL', priority: 'HIGH', dueDate: day(-1), status: 'IN_PROGRESS', archived: false, assigneeId: 1 },
+  { id: 3, title: 'Tester docker compose up', description: '', priority: 'MEDIUM', dueDate: day(2), status: 'TODO', archived: false, assigneeId: null },
+  { id: 4, title: 'Corriger la taille du bundle', description: 'Chargement differe des pages', priority: 'LOW', dueDate: day(7), status: 'TODO', archived: false, assigneeId: 1 },
+  { id: 5, title: 'Script de rollback', description: 'Redeployer le tag precedent', priority: 'MEDIUM', dueDate: day(10), status: 'TODO', archived: false, assigneeId: 2 },
+  { id: 6, title: 'Documenter le lancement local', description: 'README', priority: 'LOW', dueDate: day(-10), status: 'DONE', archived: true, assigneeId: 1 },
+];
+let nextTaskId = 7;
+let nextUserId = 3;
+const revokedTokens = new Set();
+const resetTokens = new Map(); // jeton de reinitialisation -> email
+
+// ---------- Outils ----------
+const b64 = (obj) => Buffer.from(JSON.stringify(obj)).toString('base64url');
+function makeToken(user) {
+  const payload = { sub: user.email, name: user.name, role: user.role, exp: Math.floor(Date.now() / 1000) + 3600 };
+  return `${b64({ alg: 'none', typ: 'JWT' })}.${b64(payload)}.mock`;
+}
+function currentUser(req) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token || revokedTokens.has(token)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
+    if (payload.exp * 1000 < Date.now()) return null;
+    return users.find((u) => u.email === payload.sub) || null;
+  } catch {
+    return null;
+  }
+}
+function toResponse(t) {
+  const assignee = users.find((u) => u.id === t.assigneeId);
+  return { ...t, assigneeId: assignee ? assignee.id : null, assigneeName: assignee ? assignee.name : null };
+}
+function send(res, status, body) {
+  res.writeHead(status, body === undefined ? {} : { 'Content-Type': 'application/json' });
+  res.end(body === undefined ? undefined : JSON.stringify(body));
+}
+const error = (res, status, message) => send(res, status, { status, message });
+function readBody(req) {
+  return new Promise((resolve) => {
+    let data = '';
+    req.on('data', (chunk) => (data += chunk));
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+// Verifie un corps de tache ; renvoie un message d'erreur ou null
+function invalidTask(body, partial) {
+  if (!partial || 'title' in body) {
+    if (typeof body.title !== 'string' || body.title.trim() === '') return 'title must not be blank';
+    if (body.title.length > 120) return 'title too long';
+  }
+  if (body.status != null && !STATUSES.includes(body.status)) return 'invalid status';
+  if (body.priority != null && !PRIORITIES.includes(body.priority)) return 'invalid priority';
+  if (body.assigneeId != null && !users.some((u) => u.id === body.assigneeId)) return 'unknown assignee';
+  return null;
+}
+
+// ---------- Routes ----------
+async function handle(req, res) {
+  const url = new URL(req.url, `http://localhost:${PORT}`);
+  const path = url.pathname.replace(/\/$/, '');
+  const method = req.method;
+  const body = ['POST', 'PUT', 'PATCH'].includes(method) ? await readBody(req) : {};
+  if (body === null) return error(res, 400, 'invalid JSON');
+
+  if (method === 'GET' && path === '/api/health') return send(res, 200, { status: 'ok' });
+
+  // --- Authentification (publique) ---
+  if (method === 'POST' && path === '/api/auth/register') {
+    const { name, email, password } = body;
+    if (!name || !email || !password) return error(res, 400, 'name, email and password are required');
+    if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) return error(res, 409, 'email already used');
+    users.push({ id: nextUserId++, name, email, password, role: 'MEMBRE' });
+    return send(res, 201);
+  }
+  if (method === 'POST' && path === '/api/auth/login') {
+    const user = users.find((u) => u.email.toLowerCase() === String(body.email).toLowerCase() && u.password === body.password);
+    if (!user) return error(res, 401, 'bad credentials');
+    return send(res, 200, { token: makeToken(user) });
+  }
+  if (method === 'POST' && path === '/api/auth/forgot-password') {
+    const user = users.find((u) => u.email.toLowerCase() === String(body.email).toLowerCase());
+    if (user) {
+      const token = crypto.randomBytes(16).toString('hex');
+      resetTokens.set(token, user.email);
+      console.log(`  Lien de reinitialisation : http://localhost:4200/reset-password?token=${token}`);
+    }
+    return send(res, 204); // meme reponse que l'email existe ou non
+  }
+  if (method === 'POST' && path === '/api/auth/reset-password') {
+    const email = resetTokens.get(body.token);
+    if (!email || !body.password) return error(res, 400, 'invalid or expired token');
+    users.find((u) => u.email === email).password = body.password;
+    resetTokens.delete(body.token);
+    return send(res, 204);
+  }
+
+  // --- Tout le reste demande un jeton valide ---
+  const user = currentUser(req);
+  if (!user) return error(res, 401, 'authentication required');
+
+  if (method === 'POST' && path === '/api/auth/logout') {
+    revokedTokens.add(req.headers.authorization.slice(7));
+    return send(res, 204);
+  }
+  if (method === 'GET' && path === '/api/users') return send(res, 200, users.map(({ id, name }) => ({ id, name })));
+  if (method === 'GET' && path === '/api/stats') {
+    const active = tasks.filter((t) => !t.archived);
+    const today = day(0);
+    const count = (key, values) => Object.fromEntries(values.map((v) => [v, active.filter((t) => t[key] === v).length]));
+    return send(res, 200, {
+      total: active.length,
+      overdue: active.filter((t) => t.status !== 'DONE' && t.dueDate && t.dueDate < today).length,
+      byStatus: count('status', STATUSES),
+      byPriority: count('priority', PRIORITIES),
+    });
+  }
+  if (method === 'GET' && path === '/api/tasks') return send(res, 200, tasks.map(toResponse));
+  if (method === 'POST' && path === '/api/tasks') {
+    const message = invalidTask(body, false);
+    if (message) return error(res, 400, message);
+    const task = {
+      id: nextTaskId++,
+      title: body.title.trim(),
+      description: body.description || '',
+      priority: body.priority || 'MEDIUM',
+      dueDate: body.dueDate || null,
+      status: body.status || 'TODO',
+      archived: false,
+      assigneeId: body.assigneeId ?? null,
+    };
+    tasks.push(task);
+    return send(res, 201, toResponse(task));
+  }
+
+  const match = path.match(/^\/api\/tasks\/(\d+)$/);
+  if (match) {
+    const task = tasks.find((t) => t.id === Number(match[1]));
+    if (!task) return error(res, 404, 'task not found');
+    if (method === 'GET') return send(res, 200, toResponse(task));
+    if (method === 'DELETE') {
+      tasks = tasks.filter((t) => t !== task);
+      return send(res, 204);
+    }
+    if (method === 'PUT' || method === 'PATCH') {
+      const partial = method === 'PATCH';
+      const message = invalidTask(body, partial);
+      if (message) return error(res, 400, message);
+      // US8 : seule la cheffe de projet peut changer le responsable
+      if ('assigneeId' in body && body.assigneeId !== task.assigneeId && user.role !== 'CHEF_PROJET') {
+        return error(res, 403, 'only CHEF_PROJET can assign');
+      }
+      const fields = ['title', 'description', 'priority', 'dueDate', 'status', 'archived', 'assigneeId'];
+      for (const field of fields) {
+        if (field in body) task[field] = field === 'title' ? body.title.trim() : body[field];
+      }
+      return send(res, 200, toResponse(task));
+    }
+  }
+  return error(res, 404, `no route for ${method} ${path}`);
+}
+
+http
+  .createServer((req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    if (req.method === 'OPTIONS') return send(res, 204);
+    console.log(`${req.method} ${req.url}`);
+    handle(req, res).catch((e) => {
+      console.error(e);
+      error(res, 500, 'mock error');
+    });
+  })
+  .listen(PORT, () => {
+    console.log(`Faux serveur pret sur http://localhost:${PORT}/api`);
+    console.log('Comptes : marwa@test.com (CHEF_PROJET) et wiam@test.com (MEMBRE), mot de passe Test1234!');
+  });
