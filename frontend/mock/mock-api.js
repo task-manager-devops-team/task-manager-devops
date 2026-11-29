@@ -11,8 +11,8 @@ const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH'];
 
 // ---------- Donnees en memoire (remises a zero a chaque lancement) ----------
 const users = [
-  { id: 1, name: 'Marwa', email: 'marwa@test.com', password: 'Test1234!', role: 'CHEF_PROJET' },
-  { id: 2, name: 'Wiam', email: 'wiam@test.com', password: 'Test1234!', role: 'MEMBRE' },
+  { id: 1, name: 'Marwa', email: 'marwa@test.com', password: 'Test1234!', role: 'CHEF_PROJET', active: true },
+  { id: 2, name: 'Wiam', email: 'wiam@test.com', password: 'Test1234!', role: 'MEMBRE', active: true },
 ];
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 let tasks = [
@@ -41,7 +41,8 @@ function currentUser(req) {
   try {
     const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString());
     if (payload.exp * 1000 < Date.now()) return null;
-    return users.find((u) => u.email === payload.sub) || null;
+    const user = users.find((u) => u.email === payload.sub);
+    return user && user.active ? user : null;
   } catch {
     return null;
   }
@@ -95,12 +96,13 @@ async function handle(req, res) {
     const { name, email, password } = body;
     if (!name || !email || !password) return error(res, 400, 'name, email and password are required');
     if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) return error(res, 409, 'email already used');
-    users.push({ id: nextUserId++, name, email, password, role: 'MEMBRE' });
+    users.push({ id: nextUserId++, name, email, password, role: 'MEMBRE', active: true });
     return send(res, 201);
   }
   if (method === 'POST' && path === '/api/auth/login') {
     const user = users.find((u) => u.email.toLowerCase() === String(body.email).toLowerCase() && u.password === body.password);
     if (!user) return error(res, 401, 'bad credentials');
+    if (!user.active) return error(res, 403, 'account disabled');
     return send(res, 200, { token: makeToken(user) });
   }
   if (method === 'POST' && path === '/api/auth/forgot-password') {
@@ -128,7 +130,53 @@ async function handle(req, res) {
     revokedTokens.add(req.headers.authorization.slice(7));
     return send(res, 204);
   }
-  if (method === 'GET' && path === '/api/users') return send(res, 200, users.map(({ id, name }) => ({ id, name })));
+  if (method === 'GET' && path === '/api/users') {
+    return send(res, 200, users.filter((u) => u.active).map(({ id, name }) => ({ id, name })));
+  }
+  // --- US9 : membres (lecture pour tous, modification par la cheffe de projet) ---
+  const toMember = ({ id, name, email, role, active }) => ({ id, name, email, role, active });
+  if (method === 'GET' && path === '/api/members') return send(res, 200, users.map(toMember));
+  if (method === 'POST' && path === '/api/members') {
+    if (user.role !== 'CHEF_PROJET') return error(res, 403, 'only CHEF_PROJET can manage members');
+    const { name, email, role = 'MEMBRE' } = body;
+    if (!name || !email) return error(res, 400, 'name and email are required');
+    if (!['CHEF_PROJET', 'MEMBRE'].includes(role)) return error(res, 400, 'invalid role');
+    if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) return error(res, 409, 'email already used');
+    const member = { id: nextUserId++, name, email, password: null, role, active: true };
+    users.push(member);
+    return send(res, 201, toMember(member));
+  }
+  const memberMatch = path.match(/^\/api\/members\/(\d+)$/);
+  if (memberMatch && ['PUT', 'PATCH', 'DELETE'].includes(method)) {
+    if (user.role !== 'CHEF_PROJET') return error(res, 403, 'only CHEF_PROJET can manage members');
+    const member = users.find((u) => u.id === Number(memberMatch[1]));
+    if (!member) return error(res, 404, 'member not found');
+    const isSelf = member.id === user.id;
+
+    if (method === 'PUT') {
+      const { name, email, role } = body;
+      if (!name || !email) return error(res, 400, 'name and email are required');
+      if (!['CHEF_PROJET', 'MEMBRE'].includes(role)) return error(res, 400, 'invalid role');
+      if (isSelf && role !== member.role) return error(res, 400, 'you cannot change your own role');
+      const taken = users.some((u) => u.id !== member.id && u.email.toLowerCase() === email.toLowerCase());
+      if (taken) return error(res, 409, 'email already used');
+      Object.assign(member, { name, email, role });
+      return send(res, 200, toMember(member));
+    }
+    if (method === 'PATCH') {
+      if (typeof body.active !== 'boolean') return error(res, 400, 'active must be true or false');
+      if (isSelf) return error(res, 400, 'you cannot deactivate yourself');
+      member.active = body.active;
+      return send(res, 200, toMember(member));
+    }
+    // DELETE
+    if (isSelf) return error(res, 400, 'you cannot remove yourself');
+    users.splice(users.indexOf(member), 1);
+    tasks.forEach((t) => {
+      if (t.assigneeId === member.id) t.assigneeId = null;
+    });
+    return send(res, 204);
+  }
   if (method === 'GET' && path === '/api/stats') {
     const active = tasks.filter((t) => !t.archived);
     const today = day(0);
