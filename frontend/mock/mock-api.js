@@ -1,7 +1,7 @@
 // Faux serveur pour tester le frontend sans le backend.
 // Lancement (depuis frontend) : node mock/mock-api.js
 // Il respecte le meme contrat que le backend Spring Boot (/api/tasks, /api/users, /api/stats)
-// et simule l'API d'authentification prevue (/api/auth/...).
+// et simule les routes prevues : /api/auth (US0), /api/members (US9), /api/projects (US13).
 const http = require('http');
 const crypto = require('crypto');
 
@@ -14,17 +14,22 @@ const users = [
   { id: 1, name: 'Marwa', email: 'marwa@test.com', password: 'Test1234!', role: 'CHEF_PROJET', active: true },
   { id: 2, name: 'Wiam', email: 'wiam@test.com', password: 'Test1234!', role: 'MEMBRE', active: true },
 ];
+let projects = [
+  { id: 1, name: 'Taskflow', description: 'Application de gestion des taches' },
+  { id: 2, name: 'Pipeline CI/CD', description: 'Build, tests, images et deploiement' },
+];
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 let tasks = [
-  { id: 1, title: 'Configurer le pipeline CI', description: 'Jobs backend et frontend', priority: 'HIGH', dueDate: day(-3), status: 'DONE', archived: false, assigneeId: 2 },
-  { id: 2, title: 'Ajouter le scan Trivy', description: 'Bloquer HIGH et CRITICAL', priority: 'HIGH', dueDate: day(-1), status: 'IN_PROGRESS', archived: false, assigneeId: 1 },
-  { id: 3, title: 'Tester docker compose up', description: '', priority: 'MEDIUM', dueDate: day(2), status: 'TODO', archived: false, assigneeId: null },
-  { id: 4, title: 'Corriger la taille du bundle', description: 'Chargement differe des pages', priority: 'LOW', dueDate: day(7), status: 'TODO', archived: false, assigneeId: 1 },
-  { id: 5, title: 'Script de rollback', description: 'Redeployer le tag precedent', priority: 'MEDIUM', dueDate: day(10), status: 'TODO', archived: false, assigneeId: 2 },
-  { id: 6, title: 'Documenter le lancement local', description: 'README', priority: 'LOW', dueDate: day(-10), status: 'DONE', archived: true, assigneeId: 1 },
+  { id: 1, title: 'Configurer le pipeline CI', description: 'Jobs backend et frontend', priority: 'HIGH', dueDate: day(-3), status: 'DONE', archived: false, assigneeId: 2, projectId: 2 },
+  { id: 2, title: 'Ajouter le scan Trivy', description: 'Bloquer HIGH et CRITICAL', priority: 'HIGH', dueDate: day(-1), status: 'IN_PROGRESS', archived: false, assigneeId: 1, projectId: 2 },
+  { id: 3, title: 'Tester docker compose up', description: '', priority: 'MEDIUM', dueDate: day(2), status: 'TODO', archived: false, assigneeId: null, projectId: 2 },
+  { id: 4, title: 'Corriger la taille du bundle', description: 'Chargement differe des pages', priority: 'LOW', dueDate: day(7), status: 'TODO', archived: false, assigneeId: 1, projectId: 1 },
+  { id: 5, title: 'Script de rollback', description: 'Redeployer le tag precedent', priority: 'MEDIUM', dueDate: day(10), status: 'TODO', archived: false, assigneeId: 2, projectId: 2 },
+  { id: 6, title: 'Documenter le lancement local', description: 'README', priority: 'LOW', dueDate: day(-10), status: 'DONE', archived: true, assigneeId: 1, projectId: 1 },
 ];
 let nextTaskId = 7;
 let nextUserId = 3;
+let nextProjectId = 3;
 const revokedTokens = new Set();
 const resetTokens = new Map(); // jeton de reinitialisation -> email
 
@@ -49,7 +54,14 @@ function currentUser(req) {
 }
 function toResponse(t) {
   const assignee = users.find((u) => u.id === t.assigneeId);
-  return { ...t, assigneeId: assignee ? assignee.id : null, assigneeName: assignee ? assignee.name : null };
+  const project = projects.find((p) => p.id === t.projectId);
+  return {
+    ...t,
+    assigneeId: assignee ? assignee.id : null,
+    assigneeName: assignee ? assignee.name : null,
+    projectId: project ? project.id : null,
+    projectName: project ? project.name : null,
+  };
 }
 function send(res, status, body) {
   res.writeHead(status, body === undefined ? {} : { 'Content-Type': 'application/json' });
@@ -78,6 +90,7 @@ function invalidTask(body, partial) {
   if (body.status != null && !STATUSES.includes(body.status)) return 'invalid status';
   if (body.priority != null && !PRIORITIES.includes(body.priority)) return 'invalid priority';
   if (body.assigneeId != null && !users.some((u) => u.id === body.assigneeId)) return 'unknown assignee';
+  if (body.projectId != null && !projects.some((p) => p.id === body.projectId)) return 'unknown project';
   return null;
 }
 
@@ -177,6 +190,35 @@ async function handle(req, res) {
     });
     return send(res, 204);
   }
+  // --- US13 : projets (tout utilisateur connecte) ---
+  const toProject = (p) => ({ ...p, taskCount: tasks.filter((t) => t.projectId === p.id && !t.archived).length });
+  const nameTaken = (name, exceptId) =>
+    projects.some((p) => p.id !== exceptId && p.name.toLowerCase() === name.trim().toLowerCase());
+  if (method === 'GET' && path === '/api/projects') return send(res, 200, projects.map(toProject));
+  if (method === 'POST' && path === '/api/projects') {
+    if (typeof body.name !== 'string' || !body.name.trim()) return error(res, 400, 'name must not be blank');
+    if (nameTaken(body.name)) return error(res, 409, 'project name already used');
+    const project = { id: nextProjectId++, name: body.name.trim(), description: body.description || null };
+    projects.push(project);
+    return send(res, 201, toProject(project));
+  }
+  const projectMatch = path.match(/^\/api\/projects\/(\d+)$/);
+  if (projectMatch && ['PUT', 'DELETE'].includes(method)) {
+    const project = projects.find((p) => p.id === Number(projectMatch[1]));
+    if (!project) return error(res, 404, 'project not found');
+    if (method === 'PUT') {
+      if (typeof body.name !== 'string' || !body.name.trim()) return error(res, 400, 'name must not be blank');
+      if (nameTaken(body.name, project.id)) return error(res, 409, 'project name already used');
+      Object.assign(project, { name: body.name.trim(), description: body.description || null });
+      return send(res, 200, toProject(project));
+    }
+    // DELETE : les taches du projet restent, sans projet
+    projects = projects.filter((p) => p !== project);
+    tasks.forEach((t) => {
+      if (t.projectId === project.id) t.projectId = null;
+    });
+    return send(res, 204);
+  }
   if (method === 'GET' && path === '/api/stats') {
     const active = tasks.filter((t) => !t.archived);
     const today = day(0);
@@ -201,6 +243,7 @@ async function handle(req, res) {
       status: body.status || 'TODO',
       archived: false,
       assigneeId: body.assigneeId ?? null,
+      projectId: body.projectId ?? null,
     };
     tasks.push(task);
     return send(res, 201, toResponse(task));
@@ -223,7 +266,7 @@ async function handle(req, res) {
       if ('assigneeId' in body && body.assigneeId !== task.assigneeId && user.role !== 'CHEF_PROJET') {
         return error(res, 403, 'only CHEF_PROJET can assign');
       }
-      const fields = ['title', 'description', 'priority', 'dueDate', 'status', 'archived', 'assigneeId'];
+      const fields = ['title', 'description', 'priority', 'dueDate', 'status', 'archived', 'assigneeId', 'projectId'];
       for (const field of fields) {
         if (field in body) task[field] = field === 'title' ? body.title.trim() : body[field];
       }

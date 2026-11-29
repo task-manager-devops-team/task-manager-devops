@@ -12,7 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Task, TaskPriority, TaskStatus } from '../models/task';
 import { AuthApi } from '../services/auth-api';
 import { TaskApi } from '../services/task-api';
@@ -44,11 +44,12 @@ export class TaskList implements OnInit {
   private readonly api = inject(TaskApi);
   private readonly dialog = inject(MatDialog);
   private readonly auth = inject(AuthApi);
+  private readonly route = inject(ActivatedRoute);
 
   readonly isManager = this.auth.isProjectManager;
   readonly forbidden = signal(false);
 
-  readonly displayedColumns = ['title', 'assignee', 'priority', 'dueDate', 'status', 'actions'];
+  readonly displayedColumns = ['title', 'project', 'assignee', 'priority', 'dueDate', 'status', 'actions'];
 
   readonly statusLabels: Record<TaskStatus, string> = {
     TODO: 'À faire',
@@ -68,6 +69,8 @@ export class TaskList implements OnInit {
   readonly statusFilter = signal<TaskStatus | ''>('');
   readonly priorityFilter = signal<TaskPriority | ''>('');
   readonly assigneeFilter = signal<number | ''>('');
+  /** US13 : filtre projet, prérempli par ?projectId= depuis la page Projets. */
+  readonly projectFilter = signal<number | ''>(Number(this.route.snapshot.queryParamMap.get('projectId')) || '');
   readonly sort = signal<Sort>({ active: '', direction: '' });
 
   readonly assignees = computed(() => {
@@ -78,11 +81,20 @@ export class TaskList implements OnInit {
     return [...seen].map(([id, name]) => ({ id, name }));
   });
 
+  readonly projects = computed(() => {
+    const seen = new Map<number, string>();
+    for (const t of this.tasks()) {
+      if (t.projectId != null && t.projectName) seen.set(t.projectId, t.projectName);
+    }
+    return [...seen].map(([id, name]) => ({ id, name }));
+  });
+
   readonly visibleTasks = computed(() => {
     const q = this.search().trim().toLowerCase();
     const status = this.statusFilter();
     const priority = this.priorityFilter();
     const assignee = this.assigneeFilter();
+    const project = this.projectFilter();
     const rank: Record<TaskPriority, number> = { LOW: 0, MEDIUM: 1, HIGH: 2 };
 
     let list = this.tasks().filter(
@@ -91,7 +103,8 @@ export class TaskList implements OnInit {
         (!q || t.title.toLowerCase().includes(q)) &&
         (!status || t.status === status) &&
         (!priority || t.priority === priority) &&
-        (assignee === '' || t.assigneeId === assignee),
+        (assignee === '' || t.assigneeId === assignee) &&
+        (project === '' || t.projectId === project),
     );
 
     const { active, direction } = this.sort();
@@ -118,7 +131,14 @@ export class TaskList implements OnInit {
   });
 
   readonly hasFilters = computed(
-    () => !!(this.search() || this.statusFilter() || this.priorityFilter() || this.assigneeFilter() !== ''),
+    () =>
+      !!(
+        this.search() ||
+        this.statusFilter() ||
+        this.priorityFilter() ||
+        this.assigneeFilter() !== '' ||
+        this.projectFilter() !== ''
+      ),
   );
 
   resetFilters(): void {
@@ -126,6 +146,7 @@ export class TaskList implements OnInit {
     this.statusFilter.set('');
     this.priorityFilter.set('');
     this.assigneeFilter.set('');
+    this.projectFilter.set('');
   }
   readonly loading = signal(true);
   readonly error = signal(false);

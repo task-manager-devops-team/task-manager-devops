@@ -28,7 +28,7 @@ export class Menu {
     { label: 'Mes tâches', icon: 'checklist', route: '/tasks' },
     { label: 'Nouvelle tâche', icon: 'add_task', route: '/tasks/new' },
     { label: 'Membres', icon: 'group', route: '/members' },
-    { label: 'Projets', icon: 'folder' },
+    { label: 'Projets', icon: 'folder', route: '/projects' },
     { label: 'Catégories', icon: 'label' },
     { label: 'Archives', icon: 'inventory_2', route: '/archives' },
     { label: 'Historique', icon: 'history' },

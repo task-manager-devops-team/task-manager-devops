@@ -11,9 +11,12 @@ export interface Task {
   assigneeId?: number;
   assigneeName?: string;
   archived?: boolean;
+  projectId?: number | null;
+  projectName?: string | null;
 }
 
 export interface TaskCreate {
+  projectId?: number | null;
   title: string;
   description?: string;
   priority: TaskPriority;
