@@ -49,6 +49,16 @@
       </mat-select>
     </mat-form-field>
 
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Projet</mat-label>
+      <mat-select [ngModel]="projectFilter()" (ngModelChange)="projectFilter.set($event)">
+        <mat-option value="">Tous</mat-option>
+        @for (p of projects(); track p.id) {
+          <mat-option [value]="p.id">{{ p.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
     @if (hasFilters()) {
       <button mat-stroked-button type="button" (click)="resetFilters()">Réinitialiser</button>
     }
@@ -71,6 +81,11 @@
         <ng-container matColumnDef="title">
           <th mat-header-cell *matHeaderCellDef mat-sort-header="title">Titre</th>
           <td mat-cell *matCellDef="let task" [class.title-done]="task.status === 'DONE'">{{ task.title }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="project">
+          <th mat-header-cell *matHeaderCellDef>Projet</th>
+          <td mat-cell *matCellDef="let task">{{ task.projectName || '—' }}</td>
         </ng-container>
 
         <ng-container matColumnDef="assignee">

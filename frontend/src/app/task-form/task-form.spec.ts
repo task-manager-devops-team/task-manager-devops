@@ -20,6 +20,7 @@ describe('TaskForm', () => {
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     fixture = TestBed.createComponent(TaskForm);
     fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/projects`).flush([]);
     http.expectOne(`${environment.apiUrl}/users`).flush([{ id: 1, name: 'Marwa' }]);
   });
 

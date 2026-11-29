@@ -1,0 +1,66 @@
+<section class="page">
+  <mat-card class="projects-card">
+    <div class="title-row">
+      <h1>Projets</h1>
+      <button mat-flat-button type="button" (click)="openCreate()">
+        <mat-icon>create_new_folder</mat-icon>
+        Nouveau projet
+      </button>
+    </div>
+
+    @if (actionError(); as message) {
+      <p class="state error">{{ message }}</p>
+    }
+
+    @if (loading()) {
+      <div class="state"><mat-spinner [diameter]="32"></mat-spinner></div>
+    } @else if (error()) {
+      <p class="state error">Impossible de charger les projets.</p>
+    } @else if (projects().length === 0) {
+      <p class="state">Aucun projet. Créez le premier pour regrouper vos tâches.</p>
+    } @else {
+      <table mat-table [dataSource]="projects()" class="projects-table">
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef>Nom</th>
+          <td mat-cell *matCellDef="let project" class="name">{{ project.name }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="description">
+          <th mat-header-cell *matHeaderCellDef>Description</th>
+          <td mat-cell *matCellDef="let project">{{ project.description || '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="taskCount">
+          <th mat-header-cell *matHeaderCellDef>Tâches</th>
+          <td mat-cell *matCellDef="let project">
+            <span class="badge">{{ project.taskCount }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef>Actions</th>
+          <td mat-cell *matCellDef="let project" class="actions">
+            <a
+              mat-icon-button
+              routerLink="/tasks"
+              [queryParams]="{ projectId: project.id }"
+              title="Voir les tâches"
+              aria-label="Voir les tâches du projet"
+            >
+              <mat-icon>visibility</mat-icon>
+            </a>
+            <button mat-icon-button type="button" title="Modifier" aria-label="Modifier le projet" (click)="openEdit(project)">
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button mat-icon-button type="button" title="Supprimer" aria-label="Supprimer le projet" (click)="confirmDelete(project)">
+              <mat-icon>delete</mat-icon>
+            </button>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      </table>
+    }
+  </mat-card>
+</section>

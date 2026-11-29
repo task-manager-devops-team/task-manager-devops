@@ -35,6 +35,16 @@
         </mat-form-field>
       </div>
 
+      <mat-form-field appearance="outline">
+        <mat-label>Projet</mat-label>
+        <mat-select formControlName="projectId">
+          <mat-option [value]="null">Aucun projet</mat-option>
+          @for (p of projects(); track p.id) {
+            <mat-option [value]="p.id">{{ p.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
       @if (isManager()) {
       <mat-form-field appearance="outline">
         <mat-label>Responsable</mat-label>

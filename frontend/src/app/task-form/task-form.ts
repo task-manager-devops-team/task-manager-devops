@@ -7,8 +7,10 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskCreate, TaskPriority, TaskStatus } from '../models/task';
+import { Project } from '../models/project';
 import { User } from '../models/user';
 import { AuthApi } from '../services/auth-api';
+import { ProjectApi } from '../services/project-api';
 import { TaskApi } from '../services/task-api';
 
 @Component({
@@ -28,6 +30,7 @@ import { TaskApi } from '../services/task-api';
 export class TaskForm implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(TaskApi);
+  private readonly projectApi = inject(ProjectApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly isManager = inject(AuthApi).isProjectManager;
@@ -42,6 +45,7 @@ export class TaskForm implements OnInit {
   ];
 
   readonly users = signal<User[]>([]);
+  readonly projects = signal<Project[]>([]);
   readonly usersError = signal(false);
   readonly saving = signal(false);
   readonly error = signal(false);
@@ -52,9 +56,11 @@ export class TaskForm implements OnInit {
     priority: ['MEDIUM' as TaskPriority],
     dueDate: [''],
     assigneeId: [null as number | null],
+    projectId: [null as number | null],
   });
 
   ngOnInit(): void {
+    this.projectApi.getProjects().subscribe({ next: (projects) => this.projects.set(projects) });
     this.api.getUsers().subscribe({
       next: (users) => this.users.set(users),
       error: () => this.usersError.set(true),
@@ -70,6 +76,7 @@ export class TaskForm implements OnInit {
             priority: t.priority,
             dueDate: t.dueDate ?? '',
             assigneeId: t.assigneeId ?? null,
+            projectId: t.projectId ?? null,
           });
         },
         error: () => this.error.set(true),
@@ -90,6 +97,7 @@ export class TaskForm implements OnInit {
       dueDate: v.dueDate || undefined,
       status: this.status,
       assigneeId: v.assigneeId ?? undefined,
+      projectId: v.projectId,
     };
     this.saving.set(true);
     this.error.set(false);

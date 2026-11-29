@@ -5,6 +5,7 @@ import { Dashboard } from './dashboard/dashboard';
 import { ForgotPassword } from './forgot-password/forgot-password';
 import { Login } from './login/login';
 import { Members } from './members/members';
+import { Projects } from './projects/projects';
 import { Register } from './register/register';
 import { ResetPassword } from './reset-password/reset-password';
 import { TaskForm } from './task-form/task-form';
@@ -19,6 +20,7 @@ export const routes: Routes = [
   { path: 'tasks', component: TaskList, canActivate: [authGuard] },
   { path: 'archives', component: Archives, canActivate: [authGuard] },
   { path: 'members', component: Members, canActivate: [authGuard] },
+  { path: 'projects', component: Projects, canActivate: [authGuard] },
   { path: 'tasks/new', component: TaskForm, canActivate: [authGuard] },
   { path: 'tasks/:id/edit', component: TaskForm, canActivate: [authGuard] },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
