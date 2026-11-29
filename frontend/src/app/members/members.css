@@ -1,0 +1,14 @@
+.page { padding: 24px 32px; }
+.members-card { padding: 24px; border-radius: 24px; border-top: 6px solid #7b3fa0; }
+.title-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+h1 { margin: 0; color: #662d91; }
+.state { display: flex; justify-content: center; padding: 24px; color: #8a7a8c; }
+.error { color: #b3261e; }
+.members-table { width: 100%; }
+.actions { white-space: nowrap; color: #662d91; }
+.inactive td { color: #a399a6; }
+.badge { padding: 4px 12px; border-radius: 999px; font-weight: 600; font-size: 0.85rem; }
+.role-CHEF_PROJET { background: #e9dff7; color: #3f1f8f; }
+.role-MEMBRE { background: #fbe4ea; color: #8a2a4a; }
+.status-active { background: #dff3e4; color: #1e6b34; }
+.status-inactive { background: #ecebee; color: #5f5a63; }

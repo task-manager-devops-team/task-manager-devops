@@ -65,7 +65,10 @@ export class Login {
   }
 
   private messageFor(error: HttpErrorResponse): string {
-    if (error.status === 401 || error.status === 403) {
+    if (error.status === 403) {
+      return 'Ce compte est désactivé. Contactez le chef de projet.';
+    }
+    if (error.status === 401) {
       return 'Email ou mot de passe incorrect.';
     }
     if (error.status === 0) {
