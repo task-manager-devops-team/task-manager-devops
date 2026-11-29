@@ -141,7 +141,9 @@ mat-card-title {
 }
 
 .f-search { flex: 1 1 220px; }
-.filters { flex-wrap: nowrap; }
+.filters { flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.chip { padding: 1px 8px; border-radius: 999px; color: #fff; font-size: 0.72rem; font-weight: 600; }
 
 .filters .f-search { flex: 1 1 200px; min-width: 160px; }
 

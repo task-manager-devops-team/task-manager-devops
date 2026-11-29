@@ -7,9 +7,11 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TaskCreate, TaskPriority, TaskStatus } from '../models/task';
+import { Category } from '../models/category';
 import { Project } from '../models/project';
 import { User } from '../models/user';
 import { AuthApi } from '../services/auth-api';
+import { CategoryApi } from '../services/category-api';
 import { ProjectApi } from '../services/project-api';
 import { TaskApi } from '../services/task-api';
 
@@ -31,6 +33,7 @@ export class TaskForm implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly api = inject(TaskApi);
   private readonly projectApi = inject(ProjectApi);
+  private readonly categoryApi = inject(CategoryApi);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly isManager = inject(AuthApi).isProjectManager;
@@ -46,6 +49,7 @@ export class TaskForm implements OnInit {
 
   readonly users = signal<User[]>([]);
   readonly projects = signal<Project[]>([]);
+  readonly categories = signal<Category[]>([]);
   readonly usersError = signal(false);
   readonly saving = signal(false);
   readonly error = signal(false);
@@ -57,10 +61,12 @@ export class TaskForm implements OnInit {
     dueDate: [''],
     assigneeId: [null as number | null],
     projectId: [null as number | null],
+    categoryIds: [[] as number[]],
   });
 
   ngOnInit(): void {
     this.projectApi.getProjects().subscribe({ next: (projects) => this.projects.set(projects) });
+    this.categoryApi.getCategories().subscribe({ next: (categories) => this.categories.set(categories) });
     this.api.getUsers().subscribe({
       next: (users) => this.users.set(users),
       error: () => this.usersError.set(true),
@@ -77,6 +83,7 @@ export class TaskForm implements OnInit {
             dueDate: t.dueDate ?? '',
             assigneeId: t.assigneeId ?? null,
             projectId: t.projectId ?? null,
+            categoryIds: t.categoryIds ?? [],
           });
         },
         error: () => this.error.set(true),
@@ -98,6 +105,7 @@ export class TaskForm implements OnInit {
       status: this.status,
       assigneeId: v.assigneeId ?? undefined,
       projectId: v.projectId,
+      categoryIds: v.categoryIds,
     };
     this.saving.set(true);
     this.error.set(false);

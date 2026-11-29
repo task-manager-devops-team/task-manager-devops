@@ -111,6 +111,7 @@ describe('US13 : gérer les projets', () => {
     const fixture = TestBed.createComponent(TaskForm);
     fixture.detectChanges();
     http.expectOne(url).flush(projects);
+    http.expectOne(`${environment.apiUrl}/categories`).flush([]);
     http.expectOne(`${environment.apiUrl}/users`).flush([]);
     const form = fixture.componentInstance;
     form.form.patchValue({ title: 'Nouvelle tâche', projectId: 2 });

@@ -29,7 +29,7 @@ export class Menu {
     { label: 'Nouvelle tâche', icon: 'add_task', route: '/tasks/new' },
     { label: 'Membres', icon: 'group', route: '/members' },
     { label: 'Projets', icon: 'folder', route: '/projects' },
-    { label: 'Catégories', icon: 'label' },
+    { label: 'Catégories', icon: 'label', route: '/categories' },
     { label: 'Archives', icon: 'inventory_2', route: '/archives' },
     { label: 'Historique', icon: 'history' },
   ];
