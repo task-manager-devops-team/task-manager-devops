@@ -7,7 +7,7 @@ COPY . .
 RUN npx ng build
 
 # Étape 2 : servir les fichiers avec Nginx (sans root)
-FROM nginxinc/nginx-unprivileged:1.27-alpine
+FROM nginx/nginx-unprivileged:1.30-alpine-slim
 USER root
 RUN apk upgrade --no-cache
 USER 101
