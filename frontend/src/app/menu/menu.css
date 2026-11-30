@@ -2,18 +2,19 @@
   display: block;
   flex-shrink: 0;
   width: 88px;
+  align-self: stretch; /* toute la hauteur de la page : le sticky peut fonctionner */
   position: relative;
   z-index: 20;
 }
 
 .menu {
   position: sticky;
-  top: 80px;
+  top: 92px; /* sous l en-tete (75 px) + 17 px de marge */
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: 64px;
-  margin: 16px 0 16px 16px;
+  margin: 0 0 16px 16px;
   padding: 8px;
   overflow: hidden;
   white-space: nowrap;
