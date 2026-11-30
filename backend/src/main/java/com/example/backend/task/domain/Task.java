@@ -4,6 +4,9 @@ import jakarta.persistence.*;
 import java.time.LocalDate;
 import com.example.backend.user.domain.User;
 import com.example.backend.project.domain.Project;
+import com.example.backend.category.domain.Category;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "tasks")
@@ -40,6 +43,13 @@ public class Task {
     @JoinColumn(name = "project_id")
     private Project project;
 
+    /** US14 : catégories de la tâche (table de liaison task_categories). */
+    @ManyToMany(fetch = FetchType.EAGER)
+    @JoinTable(name = "task_categories",
+            joinColumns = @JoinColumn(name = "task_id"),
+            inverseJoinColumns = @JoinColumn(name = "category_id"))
+    private Set<Category> categories = new LinkedHashSet<>();
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getTitle() { return title; }
@@ -58,4 +68,9 @@ public class Task {
     public void setAssignee(User assignee) { this.assignee = assignee; }
     public Project getProject() { return project; }
     public void setProject(Project project) { this.project = project; }
+    public Set<Category> getCategories() { return categories; }
+    public void setCategories(Set<Category> categories) {
+        this.categories.clear();
+        this.categories.addAll(categories);
+    }
 }

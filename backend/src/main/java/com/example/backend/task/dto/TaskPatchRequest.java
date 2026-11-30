@@ -5,6 +5,7 @@ import com.example.backend.task.domain.TaskStatus;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import java.util.List;
 
 public class TaskPatchRequest {
 
@@ -23,6 +24,8 @@ public class TaskPatchRequest {
     private boolean assigneeIdProvided;
     private Long projectId;
     private boolean projectIdProvided;
+    private List<Long> categoryIds;
+    private boolean categoryIdsProvided;
 
     public String title() { return title; }
     public String description() { return description; }
@@ -34,6 +37,8 @@ public class TaskPatchRequest {
     public boolean assigneeIdProvided() { return assigneeIdProvided; }
     public Long projectId() { return projectId; }
     public boolean projectIdProvided() { return projectIdProvided; }
+    public List<Long> categoryIds() { return categoryIds; }
+    public boolean categoryIdsProvided() { return categoryIdsProvided; }
 
     public void setTitle(String title) { this.title = title; }
     public void setDescription(String description) { this.description = description; }
@@ -50,5 +55,10 @@ public class TaskPatchRequest {
     public void setProjectId(Long projectId) {
         this.projectId = projectId;
         this.projectIdProvided = true;
+    }
+
+    public void setCategoryIds(List<Long> categoryIds) {
+        this.categoryIds = categoryIds;
+        this.categoryIdsProvided = true;
     }
 }
