@@ -3,6 +3,7 @@ package com.example.backend.task.domain;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import com.example.backend.user.domain.User;
+import com.example.backend.project.domain.Project;
 
 @Entity
 @Table(name = "tasks")
@@ -35,6 +36,10 @@ public class Task {
     @JoinColumn(name = "assignee_id")
     private User assignee;
 
+    @ManyToOne
+    @JoinColumn(name = "project_id")
+    private Project project;
+
     public Long getId() { return id; }
     public void setId(Long id) { this.id = id; }
     public String getTitle() { return title; }
@@ -51,4 +56,6 @@ public class Task {
     public void setArchived(boolean archived) { this.archived = archived; }
     public User getAssignee() { return assignee; }
     public void setAssignee(User assignee) { this.assignee = assignee; }
+    public Project getProject() { return project; }
+    public void setProject(Project project) { this.project = project; }
 }

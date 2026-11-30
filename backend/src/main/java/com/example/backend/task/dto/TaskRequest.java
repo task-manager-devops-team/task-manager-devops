@@ -13,5 +13,6 @@ public record TaskRequest(
         LocalDate dueDate,
         TaskStatus status,
         Boolean archived,
-        Long assigneeId) {
+        Long assigneeId,
+        Long projectId) {
 }

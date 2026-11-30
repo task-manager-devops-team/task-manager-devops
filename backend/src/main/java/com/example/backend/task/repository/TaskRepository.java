@@ -6,9 +6,19 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import com.example.backend.task.domain.Priority;
 import com.example.backend.task.domain.TaskStatus;
 import java.time.LocalDate;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificationExecutor<Task> {
     long countByArchivedFalse();
+
+    long countByProject_IdAndArchivedFalse(Long projectId);
+
+    /** US13 : détache les tâches d'un projet avant sa suppression. */
+    @Modifying
+    @Query("update Task t set t.project = null where t.project.id = :projectId")
+    int detachProject(@Param("projectId") Long projectId);
 
     long countByArchivedFalseAndStatus(TaskStatus status);
 

@@ -14,12 +14,16 @@ public record TaskResponse(
         TaskStatus status,
         boolean archived,
         Long assigneeId,
-        String assigneeName) {
+        String assigneeName,
+        Long projectId,
+        String projectName) {
 
     public static TaskResponse from(Task t) {
         return new TaskResponse(t.getId(), t.getTitle(), t.getDescription(),
                 t.getPriority(), t.getDueDate(), t.getStatus(), t.isArchived(),
                 t.getAssignee() == null ? null : t.getAssignee().getId(),
-                t.getAssignee() == null ? null : t.getAssignee().getName());
+                t.getAssignee() == null ? null : t.getAssignee().getName(),
+                t.getProject() == null ? null : t.getProject().getId(),
+                t.getProject() == null ? null : t.getProject().getName());
     }
 }
