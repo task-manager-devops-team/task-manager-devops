@@ -20,6 +20,10 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     @Query("update Task t set t.project = null where t.project.id = :projectId")
     int detachProject(@Param("projectId") Long projectId);
 
+    /** US14 : nombre de tâches non archivées qui portent une catégorie. */
+    @Query("select count(t) from Task t join t.categories c where c.id = :categoryId and t.archived = false")
+    long countActiveByCategory(@Param("categoryId") Long categoryId);
+
     long countByArchivedFalseAndStatus(TaskStatus status);
 
     long countByArchivedFalseAndPriority(Priority priority);

@@ -7,11 +7,15 @@ import com.example.backend.task.dto.TaskRequest;
 import com.example.backend.task.dto.TaskResponse;
 import com.example.backend.task.repository.TaskRepository;
 import com.example.backend.task.repository.TaskSpecifications;
+import com.example.backend.category.domain.Category;
+import com.example.backend.category.repository.CategoryRepository;
 import com.example.backend.project.domain.Project;
 import com.example.backend.project.repository.ProjectRepository;
 import com.example.backend.user.domain.User;
 import com.example.backend.user.repository.UserRepository;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Objects;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,12 +27,14 @@ public class TaskService {
     private final TaskRepository repository;
     private final UserRepository userRepository;
     private final ProjectRepository projectRepository;
+    private final CategoryRepository categoryRepository;
 
     public TaskService(TaskRepository repository, UserRepository userRepository,
-            ProjectRepository projectRepository) {
+            ProjectRepository projectRepository, CategoryRepository categoryRepository) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.projectRepository = projectRepository;
+        this.categoryRepository = categoryRepository;
     }
 
     public List<TaskResponse> list(TaskFilter filter) {
@@ -59,6 +65,9 @@ public class TaskService {
         if (request.dueDate() != null) task.setDueDate(request.dueDate());
         if (request.status() != null) task.setStatus(request.status());
         if (request.archived() != null) task.setArchived(request.archived());
+        if (request.categoryIdsProvided()) {
+            task.setCategories(resolveCategories(request.categoryIds()));
+        }
         if (request.projectIdProvided()) {
             task.setProject(resolveProject(request.projectId()));
         }
@@ -86,7 +95,22 @@ public class TaskService {
         if (request.archived() != null) task.setArchived(request.archived());
         task.setAssignee(resolveAssignee(request.assigneeId()));
         task.setProject(resolveProject(request.projectId()));
+        if (request.categoryIds() != null) task.setCategories(resolveCategories(request.categoryIds()));
         return task;
+    }
+
+    /** US14 : 400 si une catégorie n'existe pas ; une liste nulle ou vide retire toutes les catégories. */
+    private Set<Category> resolveCategories(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) return new LinkedHashSet<>();
+        Set<Long> unique = new LinkedHashSet<>(ids);
+        if (unique.contains(null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Catégorie introuvable");
+        }
+        List<Category> found = categoryRepository.findAllById(unique);
+        if (found.size() != unique.size()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Catégorie introuvable");
+        }
+        return new LinkedHashSet<>(found);
     }
 
     private Project resolveProject(Long id) {
