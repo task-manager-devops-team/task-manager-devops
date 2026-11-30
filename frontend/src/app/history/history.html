@@ -1,0 +1,71 @@
+<section class="page">
+  <mat-card class="history-card">
+    <div class="title-row">
+      <div>
+        <h1>Historique</h1>
+        @if (taskId) {
+          <p class="subtitle">Tâche : {{ taskTitle() ?? '#' + taskId }}</p>
+        }
+      </div>
+      <div class="tools">
+        @if (taskId) {
+          <a mat-stroked-button routerLink="/history">
+            <mat-icon>list</mat-icon>
+            Toutes les tâches
+          </a>
+        }
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="filter">
+          <mat-label>Action</mat-label>
+          <mat-select [ngModel]="actionFilter()" (ngModelChange)="actionFilter.set($event)">
+            <mat-option value="">Toutes</mat-option>
+            @for (a of actionOptions; track a[0]) {
+              <mat-option [value]="a[0]">{{ a[1] }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      </div>
+    </div>
+
+    @if (loading()) {
+      <div class="state"><mat-spinner [diameter]="32"></mat-spinner></div>
+    } @else if (forbidden()) {
+      <p class="state error">L'historique est réservé au chef de projet.</p>
+    } @else if (error()) {
+      <p class="state error">Impossible de charger l'historique.</p>
+    } @else if (visibleEvents().length === 0) {
+      <p class="state">Aucun événement pour le moment.</p>
+    } @else {
+      <table mat-table [dataSource]="visibleEvents()" class="history-table">
+        <ng-container matColumnDef="at">
+          <th mat-header-cell *matHeaderCellDef>Date</th>
+          <td mat-cell *matCellDef="let e" class="nowrap">{{ e.at | date: 'dd/MM/yyyy HH:mm' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="actor">
+          <th mat-header-cell *matHeaderCellDef>Auteur</th>
+          <td mat-cell *matCellDef="let e">{{ e.actor }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="action">
+          <th mat-header-cell *matHeaderCellDef>Action</th>
+          <td mat-cell *matCellDef="let e">
+            <span [class]="'badge action-' + e.action">{{ actionLabel(e.action) }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="task">
+          <th mat-header-cell *matHeaderCellDef>Tâche</th>
+          <td mat-cell *matCellDef="let e">{{ e.taskTitle }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="details">
+          <th mat-header-cell *matHeaderCellDef>Détail</th>
+          <td mat-cell *matCellDef="let e" class="details">{{ describe(e) }}</td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns"></tr>
+      </table>
+    }
+  </mat-card>
+</section>

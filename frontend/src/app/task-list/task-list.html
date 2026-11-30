@@ -147,6 +147,9 @@
               <mat-icon>edit</mat-icon>
             </a>
             @if (isManager()) {
+              <a mat-icon-button routerLink="/history" [queryParams]="{ taskId: task.id }" aria-label="Historique de la tâche">
+                <mat-icon>history</mat-icon>
+              </a>
               <button mat-icon-button type="button" (click)="assign(task)" aria-label="Assigner la tâche">
                 <mat-icon>person_add</mat-icon>
               </button>

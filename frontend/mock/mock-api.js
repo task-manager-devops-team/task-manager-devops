@@ -2,7 +2,7 @@
 // Lancement (depuis frontend) : node mock/mock-api.js
 // Il respecte le meme contrat que le backend Spring Boot (/api/tasks, /api/users, /api/stats)
 // et simule les routes prevues : /api/auth (US0), /api/members (US9), /api/projects (US13),
-// /api/categories (US14).
+// /api/categories (US14), /api/history (US12).
 const http = require('http');
 const crypto = require('crypto');
 
@@ -37,6 +37,19 @@ let nextTaskId = 7;
 let nextUserId = 3;
 let nextProjectId = 3;
 let nextCategoryId = 4;
+
+// US12 : historique des changements (le plus recent a la fin du tableau)
+const history = [];
+let nextHistoryId = 1;
+function record(task, action, actor, from = null, to = null, at = new Date().toISOString()) {
+  history.push({ id: nextHistoryId++, taskId: task.id, taskTitle: task.title, action, actor, at, from, to });
+}
+const ago = (days, hours = 0) => new Date(Date.now() - (days * 24 + hours) * 3600000).toISOString();
+tasks.forEach((t) => record(t, 'CREATED', 'Marwa', null, null, ago(12 - t.id)));
+record(tasks[0], 'ASSIGNED', 'Marwa', null, 'Wiam', ago(5));
+record(tasks[0], 'STATUS_CHANGED', 'Wiam', 'IN_PROGRESS', 'DONE', ago(3));
+record(tasks[1], 'STATUS_CHANGED', 'Marwa', 'TODO', 'IN_PROGRESS', ago(1, 4));
+record(tasks[5], 'ARCHIVED', 'Marwa', null, null, ago(0, 6));
 const revokedTokens = new Set();
 const resetTokens = new Map(); // jeton de reinitialisation -> email
 
@@ -72,6 +85,22 @@ function toResponse(t) {
     categories: categories.filter((c) => t.categoryIds.includes(c.id)),
   };
 }
+const nameOf = (id) => (id == null ? null : (users.find((u) => u.id === id) || {}).name || null);
+const sameValue = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+// Enregistre dans l'historique les differences entre l'ancienne et la nouvelle version d'une tache
+function recordChanges(before, after, actor) {
+  if (before.status !== after.status) record(after, 'STATUS_CHANGED', actor, before.status, after.status);
+  if (!sameValue(before.assigneeId, after.assigneeId)) {
+    record(after, 'ASSIGNED', actor, nameOf(before.assigneeId), nameOf(after.assigneeId));
+  }
+  if (!before.archived && after.archived) record(after, 'ARCHIVED', actor);
+  if (before.archived && !after.archived) record(after, 'RESTORED', actor);
+  const edited = ['title', 'description', 'priority', 'dueDate', 'projectId', 'categoryIds'].filter(
+    (f) => !sameValue(before[f], after[f]),
+  );
+  if (edited.length) record(after, 'UPDATED', actor, null, edited.join(','));
+}
+
 function send(res, status, body) {
   res.writeHead(status, body === undefined ? {} : { 'Content-Type': 'application/json' });
   res.end(body === undefined ? undefined : JSON.stringify(body));
@@ -265,6 +294,13 @@ async function handle(req, res) {
     });
     return send(res, 204);
   }
+  // --- US12 : historique (reserve a la cheffe de projet) ---
+  if (method === 'GET' && path === '/api/history') {
+    if (user.role !== 'CHEF_PROJET') return error(res, 403, 'only CHEF_PROJET can read history');
+    const taskId = Number(url.searchParams.get('taskId')) || null;
+    const list = history.filter((h) => !taskId || h.taskId === taskId);
+    return send(res, 200, [...list].reverse());
+  }
   if (method === 'GET' && path === '/api/stats') {
     const active = tasks.filter((t) => !t.archived);
     const today = day(0);
@@ -293,6 +329,7 @@ async function handle(req, res) {
       categoryIds: [...new Set(body.categoryIds ?? [])],
     };
     tasks.push(task);
+    record(task, 'CREATED', user.name);
     return send(res, 201, toResponse(task));
   }
 
@@ -303,6 +340,7 @@ async function handle(req, res) {
     if (method === 'GET') return send(res, 200, toResponse(task));
     if (method === 'DELETE') {
       tasks = tasks.filter((t) => t !== task);
+      record(task, 'DELETED', user.name);
       return send(res, 204);
     }
     if (method === 'PUT' || method === 'PATCH') {
@@ -313,11 +351,13 @@ async function handle(req, res) {
       if ('assigneeId' in body && body.assigneeId !== task.assigneeId && user.role !== 'CHEF_PROJET') {
         return error(res, 403, 'only CHEF_PROJET can assign');
       }
+      const before = { ...task, categoryIds: [...task.categoryIds] };
       const fields = ['title', 'description', 'priority', 'dueDate', 'status', 'archived', 'assigneeId', 'projectId'];
       for (const field of fields) {
         if (field in body) task[field] = field === 'title' ? body.title.trim() : body[field];
       }
       if ('categoryIds' in body) task.categoryIds = [...new Set(body.categoryIds)];
+      recordChanges(before, task, user.name);
       return send(res, 200, toResponse(task));
     }
   }

@@ -31,7 +31,7 @@ export class Menu {
     { label: 'Projets', icon: 'folder', route: '/projects' },
     { label: 'Catégories', icon: 'label', route: '/categories' },
     { label: 'Archives', icon: 'inventory_2', route: '/archives' },
-    { label: 'Historique', icon: 'history' },
+    { label: 'Historique', icon: 'history', route: '/history' },
   ];
 
   private readonly url = toSignal(
