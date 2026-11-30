@@ -1,7 +1,8 @@
 // Faux serveur pour tester le frontend sans le backend.
 // Lancement (depuis frontend) : node mock/mock-api.js
 // Il respecte le meme contrat que le backend Spring Boot (/api/tasks, /api/users, /api/stats)
-// et simule les routes prevues : /api/auth (US0), /api/members (US9), /api/projects (US13).
+// et simule les routes prevues : /api/auth (US0), /api/members (US9), /api/projects (US13),
+// /api/categories (US14).
 const http = require('http');
 const crypto = require('crypto');
 
@@ -18,18 +19,24 @@ let projects = [
   { id: 1, name: 'Taskflow', description: 'Application de gestion des taches' },
   { id: 2, name: 'Pipeline CI/CD', description: 'Build, tests, images et deploiement' },
 ];
+let categories = [
+  { id: 1, name: 'Bug', color: '#d32f2f' },
+  { id: 2, name: 'Documentation', color: '#1565c0' },
+  { id: 3, name: 'DevOps', color: '#7b3fa0' },
+];
 const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
 let tasks = [
-  { id: 1, title: 'Configurer le pipeline CI', description: 'Jobs backend et frontend', priority: 'HIGH', dueDate: day(-3), status: 'DONE', archived: false, assigneeId: 2, projectId: 2 },
-  { id: 2, title: 'Ajouter le scan Trivy', description: 'Bloquer HIGH et CRITICAL', priority: 'HIGH', dueDate: day(-1), status: 'IN_PROGRESS', archived: false, assigneeId: 1, projectId: 2 },
-  { id: 3, title: 'Tester docker compose up', description: '', priority: 'MEDIUM', dueDate: day(2), status: 'TODO', archived: false, assigneeId: null, projectId: 2 },
-  { id: 4, title: 'Corriger la taille du bundle', description: 'Chargement differe des pages', priority: 'LOW', dueDate: day(7), status: 'TODO', archived: false, assigneeId: 1, projectId: 1 },
-  { id: 5, title: 'Script de rollback', description: 'Redeployer le tag precedent', priority: 'MEDIUM', dueDate: day(10), status: 'TODO', archived: false, assigneeId: 2, projectId: 2 },
-  { id: 6, title: 'Documenter le lancement local', description: 'README', priority: 'LOW', dueDate: day(-10), status: 'DONE', archived: true, assigneeId: 1, projectId: 1 },
+  { id: 1, title: 'Configurer le pipeline CI', description: 'Jobs backend et frontend', priority: 'HIGH', dueDate: day(-3), status: 'DONE', archived: false, assigneeId: 2, projectId: 2, categoryIds: [3] },
+  { id: 2, title: 'Ajouter le scan Trivy', description: 'Bloquer HIGH et CRITICAL', priority: 'HIGH', dueDate: day(-1), status: 'IN_PROGRESS', archived: false, assigneeId: 1, projectId: 2, categoryIds: [3, 1] },
+  { id: 3, title: 'Tester docker compose up', description: '', priority: 'MEDIUM', dueDate: day(2), status: 'TODO', archived: false, assigneeId: null, projectId: 2, categoryIds: [3] },
+  { id: 4, title: 'Corriger la taille du bundle', description: 'Chargement differe des pages', priority: 'LOW', dueDate: day(7), status: 'TODO', archived: false, assigneeId: 1, projectId: 1, categoryIds: [1] },
+  { id: 5, title: 'Script de rollback', description: 'Redeployer le tag precedent', priority: 'MEDIUM', dueDate: day(10), status: 'TODO', archived: false, assigneeId: 2, projectId: 2, categoryIds: [3] },
+  { id: 6, title: 'Documenter le lancement local', description: 'README', priority: 'LOW', dueDate: day(-10), status: 'DONE', archived: true, assigneeId: 1, projectId: 1, categoryIds: [2] },
 ];
 let nextTaskId = 7;
 let nextUserId = 3;
 let nextProjectId = 3;
+let nextCategoryId = 4;
 const revokedTokens = new Set();
 const resetTokens = new Map(); // jeton de reinitialisation -> email
 
@@ -61,6 +68,8 @@ function toResponse(t) {
     assigneeName: assignee ? assignee.name : null,
     projectId: project ? project.id : null,
     projectName: project ? project.name : null,
+    categoryIds: t.categoryIds.filter((id) => categories.some((c) => c.id === id)),
+    categories: categories.filter((c) => t.categoryIds.includes(c.id)),
   };
 }
 function send(res, status, body) {
@@ -91,6 +100,10 @@ function invalidTask(body, partial) {
   if (body.priority != null && !PRIORITIES.includes(body.priority)) return 'invalid priority';
   if (body.assigneeId != null && !users.some((u) => u.id === body.assigneeId)) return 'unknown assignee';
   if (body.projectId != null && !projects.some((p) => p.id === body.projectId)) return 'unknown project';
+  if ('categoryIds' in body) {
+    if (!Array.isArray(body.categoryIds)) return 'categoryIds must be an array';
+    if (body.categoryIds.some((id) => !categories.some((c) => c.id === id))) return 'unknown category';
+  }
   return null;
 }
 
@@ -219,6 +232,39 @@ async function handle(req, res) {
     });
     return send(res, 204);
   }
+  // --- US14 : categories colorees (tout utilisateur connecte) ---
+  const toCategory = (c) => ({ ...c, taskCount: tasks.filter((t) => t.categoryIds.includes(c.id) && !t.archived).length });
+  const invalidCategory = (b, exceptId) => {
+    if (typeof b.name !== 'string' || !b.name.trim()) return [400, 'name must not be blank'];
+    if (typeof b.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(b.color)) return [400, 'color must be #RRGGBB'];
+    const taken = categories.some((c) => c.id !== exceptId && c.name.toLowerCase() === b.name.trim().toLowerCase());
+    return taken ? [409, 'category name already used'] : null;
+  };
+  if (method === 'GET' && path === '/api/categories') return send(res, 200, categories.map(toCategory));
+  if (method === 'POST' && path === '/api/categories') {
+    const problem = invalidCategory(body);
+    if (problem) return error(res, ...problem);
+    const category = { id: nextCategoryId++, name: body.name.trim(), color: body.color };
+    categories.push(category);
+    return send(res, 201, toCategory(category));
+  }
+  const categoryMatch = path.match(/^\/api\/categories\/(\d+)$/);
+  if (categoryMatch && ['PUT', 'DELETE'].includes(method)) {
+    const category = categories.find((c) => c.id === Number(categoryMatch[1]));
+    if (!category) return error(res, 404, 'category not found');
+    if (method === 'PUT') {
+      const problem = invalidCategory(body, category.id);
+      if (problem) return error(res, ...problem);
+      Object.assign(category, { name: body.name.trim(), color: body.color });
+      return send(res, 200, toCategory(category));
+    }
+    // DELETE : la categorie est retiree des taches, qui restent
+    categories = categories.filter((c) => c !== category);
+    tasks.forEach((t) => {
+      t.categoryIds = t.categoryIds.filter((id) => id !== category.id);
+    });
+    return send(res, 204);
+  }
   if (method === 'GET' && path === '/api/stats') {
     const active = tasks.filter((t) => !t.archived);
     const today = day(0);
@@ -244,6 +290,7 @@ async function handle(req, res) {
       archived: false,
       assigneeId: body.assigneeId ?? null,
       projectId: body.projectId ?? null,
+      categoryIds: [...new Set(body.categoryIds ?? [])],
     };
     tasks.push(task);
     return send(res, 201, toResponse(task));
@@ -270,6 +317,7 @@ async function handle(req, res) {
       for (const field of fields) {
         if (field in body) task[field] = field === 'title' ? body.title.trim() : body[field];
       }
+      if ('categoryIds' in body) task.categoryIds = [...new Set(body.categoryIds)];
       return send(res, 200, toResponse(task));
     }
   }

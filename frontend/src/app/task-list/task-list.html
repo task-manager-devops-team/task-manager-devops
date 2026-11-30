@@ -59,6 +59,16 @@
       </mat-select>
     </mat-form-field>
 
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>Catégorie</mat-label>
+      <mat-select [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)">
+        <mat-option value="">Toutes</mat-option>
+        @for (c of categories(); track c.id) {
+          <mat-option [value]="c.id"><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px" [style.background]="c.color"></span>{{ c.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+
     @if (hasFilters()) {
       <button mat-stroked-button type="button" (click)="resetFilters()">Réinitialiser</button>
     }
@@ -80,7 +90,16 @@
       <table mat-table [dataSource]="visibleTasks()" class="task-table" matSort (matSortChange)="sort.set($event)">
         <ng-container matColumnDef="title">
           <th mat-header-cell *matHeaderCellDef mat-sort-header="title">Titre</th>
-          <td mat-cell *matCellDef="let task" [class.title-done]="task.status === 'DONE'">{{ task.title }}</td>
+          <td mat-cell *matCellDef="let task">
+            <span [class.title-done]="task.status === 'DONE'">{{ task.title }}</span>
+            @if (task.categories?.length) {
+              <div class="chips">
+                @for (c of task.categories; track c.id) {
+                  <span class="chip" [style.background]="c.color">{{ c.name }}</span>
+                }
+              </div>
+            }
+          </td>
         </ng-container>
 
         <ng-container matColumnDef="project">

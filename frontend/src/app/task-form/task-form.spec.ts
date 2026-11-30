@@ -21,6 +21,7 @@ describe('TaskForm', () => {
     fixture = TestBed.createComponent(TaskForm);
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/projects`).flush([]);
+    http.expectOne(`${environment.apiUrl}/categories`).flush([]);
     http.expectOne(`${environment.apiUrl}/users`).flush([{ id: 1, name: 'Marwa' }]);
   });
 

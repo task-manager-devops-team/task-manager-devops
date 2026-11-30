@@ -45,6 +45,15 @@
         </mat-select>
       </mat-form-field>
 
+      <mat-form-field appearance="outline">
+        <mat-label>Catégories</mat-label>
+        <mat-select formControlName="categoryIds" multiple>
+          @for (c of categories(); track c.id) {
+            <mat-option [value]="c.id"><span style="display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px" [style.background]="c.color"></span>{{ c.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
       @if (isManager()) {
       <mat-form-field appearance="outline">
         <mat-label>Responsable</mat-label>

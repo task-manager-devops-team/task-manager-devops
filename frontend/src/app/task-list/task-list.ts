@@ -13,6 +13,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { CategoryRef } from '../models/category';
 import { Task, TaskPriority, TaskStatus } from '../models/task';
 import { AuthApi } from '../services/auth-api';
 import { TaskApi } from '../services/task-api';
@@ -71,6 +72,8 @@ export class TaskList implements OnInit {
   readonly assigneeFilter = signal<number | ''>('');
   /** US13 : filtre projet, prérempli par ?projectId= depuis la page Projets. */
   readonly projectFilter = signal<number | ''>(Number(this.route.snapshot.queryParamMap.get('projectId')) || '');
+  /** US14 : filtre catégorie, prérempli par ?categoryId= depuis la page Catégories. */
+  readonly categoryFilter = signal<number | ''>(Number(this.route.snapshot.queryParamMap.get('categoryId')) || '');
   readonly sort = signal<Sort>({ active: '', direction: '' });
 
   readonly assignees = computed(() => {
@@ -89,12 +92,21 @@ export class TaskList implements OnInit {
     return [...seen].map(([id, name]) => ({ id, name }));
   });
 
+  readonly categories = computed(() => {
+    const seen = new Map<number, CategoryRef>();
+    for (const t of this.tasks()) {
+      for (const c of t.categories ?? []) seen.set(c.id, c);
+    }
+    return [...seen.values()];
+  });
+
   readonly visibleTasks = computed(() => {
     const q = this.search().trim().toLowerCase();
     const status = this.statusFilter();
     const priority = this.priorityFilter();
     const assignee = this.assigneeFilter();
     const project = this.projectFilter();
+    const category = this.categoryFilter();
     const rank: Record<TaskPriority, number> = { LOW: 0, MEDIUM: 1, HIGH: 2 };
 
     let list = this.tasks().filter(
@@ -104,7 +116,8 @@ export class TaskList implements OnInit {
         (!status || t.status === status) &&
         (!priority || t.priority === priority) &&
         (assignee === '' || t.assigneeId === assignee) &&
-        (project === '' || t.projectId === project),
+        (project === '' || t.projectId === project) &&
+        (category === '' || (t.categoryIds ?? []).includes(category)),
     );
 
     const { active, direction } = this.sort();
@@ -137,7 +150,8 @@ export class TaskList implements OnInit {
         this.statusFilter() ||
         this.priorityFilter() ||
         this.assigneeFilter() !== '' ||
-        this.projectFilter() !== ''
+        this.projectFilter() !== '' ||
+        this.categoryFilter() !== ''
       ),
   );
 
@@ -147,6 +161,7 @@ export class TaskList implements OnInit {
     this.priorityFilter.set('');
     this.assigneeFilter.set('');
     this.projectFilter.set('');
+    this.categoryFilter.set('');
   }
   readonly loading = signal(true);
   readonly error = signal(false);
