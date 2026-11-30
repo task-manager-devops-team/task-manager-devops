@@ -1,32 +1,67 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './auth/auth.guard';
-import { Archives } from './archives/archives';
-import { Dashboard } from './dashboard/dashboard';
-import { ForgotPassword } from './forgot-password/forgot-password';
 import { Login } from './login/login';
-import { Members } from './members/members';
-import { Projects } from './projects/projects';
-import { Categories } from './categories/categories';
-import { HistoryPage } from './history/history';
-import { Register } from './register/register';
-import { ResetPassword } from './reset-password/reset-password';
-import { TaskForm } from './task-form/task-form';
-import { TaskList } from './task-list/task-list';
 
+/**
+ * Chargement différé (lazy loading) : chaque page devient un fichier JavaScript séparé,
+ * téléchargé seulement quand on l'ouvre. Seule la page de connexion reste dans le bundle initial.
+ */
 export const routes: Routes = [
   { path: 'login', component: Login },
-  { path: 'forgot-password', component: ForgotPassword },
-  { path: 'register', component: Register },
-  { path: 'reset-password', component: ResetPassword },
-  { path: 'dashboard', component: Dashboard, canActivate: [authGuard] },
-  { path: 'tasks', component: TaskList, canActivate: [authGuard] },
-  { path: 'archives', component: Archives, canActivate: [authGuard] },
-  { path: 'members', component: Members, canActivate: [authGuard] },
-  { path: 'projects', component: Projects, canActivate: [authGuard] },
-  { path: 'categories', component: Categories, canActivate: [authGuard] },
-  { path: 'history', component: HistoryPage, canActivate: [authGuard] },
-  { path: 'tasks/new', component: TaskForm, canActivate: [authGuard] },
-  { path: 'tasks/:id/edit', component: TaskForm, canActivate: [authGuard] },
+  {
+    path: 'forgot-password',
+    loadComponent: () => import('./forgot-password/forgot-password').then((m) => m.ForgotPassword),
+  },
+  { path: 'register', loadComponent: () => import('./register/register').then((m) => m.Register) },
+  {
+    path: 'reset-password',
+    loadComponent: () => import('./reset-password/reset-password').then((m) => m.ResetPassword),
+  },
+  {
+    path: 'dashboard',
+    canActivate: [authGuard],
+    loadComponent: () => import('./dashboard/dashboard').then((m) => m.Dashboard),
+  },
+  {
+    path: 'tasks',
+    canActivate: [authGuard],
+    loadComponent: () => import('./task-list/task-list').then((m) => m.TaskList),
+  },
+  {
+    path: 'archives',
+    canActivate: [authGuard],
+    loadComponent: () => import('./archives/archives').then((m) => m.Archives),
+  },
+  {
+    path: 'members',
+    canActivate: [authGuard],
+    loadComponent: () => import('./members/members').then((m) => m.Members),
+  },
+  {
+    path: 'projects',
+    canActivate: [authGuard],
+    loadComponent: () => import('./projects/projects').then((m) => m.Projects),
+  },
+  {
+    path: 'categories',
+    canActivate: [authGuard],
+    loadComponent: () => import('./categories/categories').then((m) => m.Categories),
+  },
+  {
+    path: 'history',
+    canActivate: [authGuard],
+    loadComponent: () => import('./history/history').then((m) => m.HistoryPage),
+  },
+  {
+    path: 'tasks/new',
+    canActivate: [authGuard],
+    loadComponent: () => import('./task-form/task-form').then((m) => m.TaskForm),
+  },
+  {
+    path: 'tasks/:id/edit',
+    canActivate: [authGuard],
+    loadComponent: () => import('./task-form/task-form').then((m) => m.TaskForm),
+  },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: '**', redirectTo: 'dashboard' },
 ];
