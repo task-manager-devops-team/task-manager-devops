@@ -21,6 +21,8 @@ public class TaskPatchRequest {
     private Boolean archived;
     private Long assigneeId;
     private boolean assigneeIdProvided;
+    private Long projectId;
+    private boolean projectIdProvided;
 
     public String title() { return title; }
     public String description() { return description; }
@@ -30,6 +32,8 @@ public class TaskPatchRequest {
     public Boolean archived() { return archived; }
     public Long assigneeId() { return assigneeId; }
     public boolean assigneeIdProvided() { return assigneeIdProvided; }
+    public Long projectId() { return projectId; }
+    public boolean projectIdProvided() { return projectIdProvided; }
 
     public void setTitle(String title) { this.title = title; }
     public void setDescription(String description) { this.description = description; }
@@ -41,5 +45,10 @@ public class TaskPatchRequest {
     public void setAssigneeId(Long assigneeId) {
         this.assigneeId = assigneeId;
         this.assigneeIdProvided = true;
+    }
+
+    public void setProjectId(Long projectId) {
+        this.projectId = projectId;
+        this.projectIdProvided = true;
     }
 }

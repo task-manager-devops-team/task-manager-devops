@@ -7,6 +7,8 @@ import com.example.backend.task.dto.TaskRequest;
 import com.example.backend.task.dto.TaskResponse;
 import com.example.backend.task.repository.TaskRepository;
 import com.example.backend.task.repository.TaskSpecifications;
+import com.example.backend.project.domain.Project;
+import com.example.backend.project.repository.ProjectRepository;
 import com.example.backend.user.domain.User;
 import com.example.backend.user.repository.UserRepository;
 import java.util.List;
@@ -20,10 +22,13 @@ public class TaskService {
 
     private final TaskRepository repository;
     private final UserRepository userRepository;
+    private final ProjectRepository projectRepository;
 
-    public TaskService(TaskRepository repository, UserRepository userRepository) {
+    public TaskService(TaskRepository repository, UserRepository userRepository,
+            ProjectRepository projectRepository) {
         this.repository = repository;
         this.userRepository = userRepository;
+        this.projectRepository = projectRepository;
     }
 
     public List<TaskResponse> list(TaskFilter filter) {
@@ -54,6 +59,9 @@ public class TaskService {
         if (request.dueDate() != null) task.setDueDate(request.dueDate());
         if (request.status() != null) task.setStatus(request.status());
         if (request.archived() != null) task.setArchived(request.archived());
+        if (request.projectIdProvided()) {
+            task.setProject(resolveProject(request.projectId()));
+        }
         if (request.assigneeIdProvided()) {
             task.setAssignee(resolveAssignee(request.assigneeId()));
         }
@@ -77,7 +85,15 @@ public class TaskService {
         if (request.status() != null) task.setStatus(request.status());
         if (request.archived() != null) task.setArchived(request.archived());
         task.setAssignee(resolveAssignee(request.assigneeId()));
+        task.setProject(resolveProject(request.projectId()));
         return task;
+    }
+
+    private Project resolveProject(Long id) {
+        if (id == null) return null;
+        return projectRepository.findById(id)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Projet introuvable"));
     }
 
     private User resolveAssignee(Long id) {
