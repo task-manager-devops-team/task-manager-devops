@@ -58,6 +58,47 @@
   background: #f6ebf8;
 }
 
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bell {
+  color: #5f2a85;
+}
+
+.menu-title {
+  padding: 8px 16px 4px;
+  font-weight: 700;
+  color: #5f2a85;
+}
+
+.menu-empty {
+  margin: 0;
+  padding: 4px 16px 12px;
+  color: #8a7a8c;
+}
+
+.r-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.r-title {
+  font-weight: 600;
+}
+
+.r-when {
+  font-size: 0.75rem;
+  color: #8a7a8c;
+}
+
+.overdue {
+  color: #b3261e;
+}
+
 @media (max-width: 600px) {
   .app-header { padding: 8px 16px; }
   .brand-tag { display: none; }

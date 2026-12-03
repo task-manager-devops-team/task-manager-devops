@@ -2,7 +2,7 @@
 // Lancement (depuis frontend) : node mock/mock-api.js
 // Il respecte le meme contrat que le backend Spring Boot (/api/tasks, /api/users, /api/stats)
 // et simule les routes prevues : /api/auth (US0), /api/members (US9), /api/projects (US13),
-// /api/categories (US14), /api/history (US12).
+// /api/categories (US14), /api/history (US12), /api/tasks/:id/comments (US15), /api/reminders (US16).
 const http = require('http');
 const crypto = require('crypto');
 
@@ -28,11 +28,16 @@ const day = (offset) => new Date(Date.now() + offset * 86400000).toISOString().s
 let tasks = [
   { id: 1, title: 'Configurer le pipeline CI', description: 'Jobs backend et frontend', priority: 'HIGH', dueDate: day(-3), status: 'DONE', archived: false, assigneeId: 2, projectId: 2, categoryIds: [3] },
   { id: 2, title: 'Ajouter le scan Trivy', description: 'Bloquer HIGH et CRITICAL', priority: 'HIGH', dueDate: day(-1), status: 'IN_PROGRESS', archived: false, assigneeId: 1, projectId: 2, categoryIds: [3, 1] },
-  { id: 3, title: 'Tester docker compose up', description: '', priority: 'MEDIUM', dueDate: day(2), status: 'TODO', archived: false, assigneeId: null, projectId: 2, categoryIds: [3] },
+  { id: 3, title: 'Tester docker compose up', description: '', priority: 'MEDIUM', dueDate: day(1), status: 'TODO', archived: false, assigneeId: null, projectId: 2, categoryIds: [3], createdById: 2 },
   { id: 4, title: 'Corriger la taille du bundle', description: 'Chargement differe des pages', priority: 'LOW', dueDate: day(7), status: 'TODO', archived: false, assigneeId: 1, projectId: 1, categoryIds: [1] },
   { id: 5, title: 'Script de rollback', description: 'Redeployer le tag precedent', priority: 'MEDIUM', dueDate: day(10), status: 'TODO', archived: false, assigneeId: 2, projectId: 2, categoryIds: [3] },
   { id: 6, title: 'Documenter le lancement local', description: 'README', priority: 'LOW', dueDate: day(-10), status: 'DONE', archived: true, assigneeId: 1, projectId: 1, categoryIds: [2] },
 ];
+// US16 : createur de chaque tache (Marwa par defaut) et date d'envoi du rappel
+tasks.forEach((t) => {
+  t.createdById = t.createdById ?? 1;
+  t.reminderSentAt = null;
+});
 let nextTaskId = 7;
 let nextUserId = 3;
 let nextProjectId = 3;
@@ -50,6 +55,34 @@ record(tasks[0], 'ASSIGNED', 'Marwa', null, 'Wiam', ago(5));
 record(tasks[0], 'STATUS_CHANGED', 'Wiam', 'IN_PROGRESS', 'DONE', ago(3));
 record(tasks[1], 'STATUS_CHANGED', 'Marwa', 'TODO', 'IN_PROGRESS', ago(1, 4));
 record(tasks[5], 'ARCHIVED', 'Marwa', null, null, ago(0, 6));
+
+// US15 : commentaires (du plus ancien au plus recent)
+let comments = [
+  { id: 1, taskId: 2, authorId: 2, authorName: 'Wiam', content: 'Le scan bloque sur libxml2, je regarde.', createdAt: ago(1, 3) },
+  { id: 2, taskId: 2, authorId: 1, authorName: 'Marwa', content: "Essaie l'image alpine-slim.", createdAt: ago(1, 2) },
+];
+let nextCommentId = 3;
+const toComment = (c, user) => {
+  const { authorId, ...rest } = c;
+  return { ...rest, canDelete: user.role === 'CHEF_PROJET' || authorId === user.id };
+};
+
+// US16 : rappel d'echeance. Taches non terminees et non archivees dues aujourd'hui ou demain ;
+// le mail (simule dans la console) part au responsable, sinon au createur ; un seul rappel par tache.
+const recipientId = (t) => (t.assigneeId != null ? t.assigneeId : t.createdById);
+function sendDueReminders() {
+  const today = day(0);
+  const tomorrow = day(1);
+  for (const t of tasks) {
+    if (t.archived || t.status === 'DONE' || !t.dueDate || t.reminderSentAt) continue;
+    if (t.dueDate < today || t.dueDate > tomorrow) continue;
+    const to = users.find((u) => u.id === recipientId(t));
+    if (!to || !to.active) continue;
+    console.log(`  Rappel (mail simule) pour ${to.email} : "${t.title}" arrive a echeance le ${t.dueDate}`);
+    t.reminderSentAt = new Date().toISOString();
+  }
+}
+
 const revokedTokens = new Set();
 const resetTokens = new Map(); // jeton de reinitialisation -> email
 
@@ -72,7 +105,8 @@ function currentUser(req) {
     return null;
   }
 }
-function toResponse(t) {
+function toResponse(task) {
+  const { createdById, reminderSentAt, ...t } = task; // champs internes, absents de l'API du backend
   const assignee = users.find((u) => u.id === t.assigneeId);
   const project = projects.find((p) => p.id === t.projectId);
   return {
@@ -229,6 +263,10 @@ async function handle(req, res) {
     users.splice(users.indexOf(member), 1);
     tasks.forEach((t) => {
       if (t.assigneeId === member.id) t.assigneeId = null;
+      if (t.createdById === member.id) t.createdById = null;
+    });
+    comments.forEach((c) => {
+      if (c.authorId === member.id) c.authorId = null; // le nom reste affiche
     });
     return send(res, 204);
   }
@@ -301,6 +339,50 @@ async function handle(req, res) {
     const list = history.filter((h) => !taskId || h.taskId === taskId);
     return send(res, 200, [...list].reverse());
   }
+  // --- US16 : mes rappels (meme destinataire que le mail : responsable, sinon createur) ---
+  if (method === 'GET' && path === '/api/reminders') {
+    const today = day(0);
+    const mine = tasks
+      .filter((t) => !t.archived && t.status !== 'DONE' && t.dueDate && t.dueDate <= day(1))
+      .filter((t) => recipientId(t) === user.id)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      .map((t) => ({
+        taskId: t.id,
+        title: t.title,
+        dueDate: t.dueDate,
+        status: t.status,
+        overdue: t.dueDate < today,
+        reminderSent: !!t.reminderSentAt,
+      }));
+    return send(res, 200, mine);
+  }
+  // --- US15 : commentaires d'une tache ---
+  const commentsMatch = path.match(/^\/api\/tasks\/(\d+)\/comments(?:\/(\d+))?$/);
+  if (commentsMatch) {
+    const task = tasks.find((t) => t.id === Number(commentsMatch[1]));
+    if (!task) return error(res, 404, 'task not found');
+    const commentId = commentsMatch[2] ? Number(commentsMatch[2]) : null;
+    if (!commentId && method === 'GET') {
+      return send(res, 200, comments.filter((c) => c.taskId === task.id).map((c) => toComment(c, user)));
+    }
+    if (!commentId && method === 'POST') {
+      const content = typeof body.content === 'string' ? body.content.trim() : '';
+      if (!content) return error(res, 400, 'content must not be blank');
+      if (content.length > 1000) return error(res, 400, 'content too long');
+      const comment = { id: nextCommentId++, taskId: task.id, authorId: user.id, authorName: user.name, content, createdAt: new Date().toISOString() };
+      comments.push(comment);
+      return send(res, 201, toComment(comment, user));
+    }
+    if (commentId && method === 'DELETE') {
+      const comment = comments.find((c) => c.id === commentId && c.taskId === task.id);
+      if (!comment) return error(res, 404, 'comment not found');
+      if (user.role !== 'CHEF_PROJET' && comment.authorId !== user.id) {
+        return error(res, 403, 'you can only delete your own comments');
+      }
+      comments = comments.filter((c) => c !== comment);
+      return send(res, 204);
+    }
+  }
   if (method === 'GET' && path === '/api/stats') {
     const active = tasks.filter((t) => !t.archived);
     const today = day(0);
@@ -327,6 +409,8 @@ async function handle(req, res) {
       assigneeId: body.assigneeId ?? null,
       projectId: body.projectId ?? null,
       categoryIds: [...new Set(body.categoryIds ?? [])],
+      createdById: user.id,
+      reminderSentAt: null,
     };
     tasks.push(task);
     record(task, 'CREATED', user.name);
@@ -339,7 +423,11 @@ async function handle(req, res) {
     if (!task) return error(res, 404, 'task not found');
     if (method === 'GET') return send(res, 200, toResponse(task));
     if (method === 'DELETE') {
+      // US17 : un membre ne supprime que ses taches (creees par lui ou qui lui sont assignees)
+      const own = task.createdById === user.id || task.assigneeId === user.id;
+      if (user.role !== 'CHEF_PROJET' && !own) return error(res, 403, 'you can only delete your own tasks');
       tasks = tasks.filter((t) => t !== task);
+      comments = comments.filter((c) => c.taskId !== task.id);
       record(task, 'DELETED', user.name);
       return send(res, 204);
     }
@@ -377,6 +465,8 @@ http
     });
   })
   .listen(PORT, () => {
+    sendDueReminders();
+    setInterval(sendDueReminders, 60 * 1000); // le backend le fait toutes les heures (chaque minute avec docker compose)
     console.log(`Faux serveur pret sur http://localhost:${PORT}/api`);
     console.log('Comptes : marwa@test.com (CHEF_PROJET) et wiam@test.com (MEMBRE), mot de passe Test1234!');
   });

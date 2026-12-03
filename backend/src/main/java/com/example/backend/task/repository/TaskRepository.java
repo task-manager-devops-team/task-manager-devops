@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import com.example.backend.task.domain.Priority;
 import com.example.backend.task.domain.TaskStatus;
 import java.time.LocalDate;
+import java.util.List;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -23,6 +24,19 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     /** US14 : nombre de tâches non archivées qui portent une catégorie. */
     @Query("select count(t) from Task t join t.categories c where c.id = :categoryId and t.archived = false")
     long countActiveByCategory(@Param("categoryId") Long categoryId);
+
+    /** US9 : les tâches d'un membre retiré passent sans responsable. */
+    @Modifying
+    @Query("update Task t set t.assignee = null where t.assignee.id = :userId")
+    int unassignUser(@Param("userId") Long userId);
+
+    /** US9 : un membre retiré n'est plus l'auteur de ses tâches (elles restent). */
+    @Modifying
+    @Query("update Task t set t.createdBy = null where t.createdBy.id = :userId")
+    int clearCreator(@Param("userId") Long userId);
+
+    /** US16 : tâches non archivées, pas dans ce statut, dont l'échéance est au plus tard à cette date. */
+    List<Task> findByArchivedFalseAndStatusNotAndDueDateLessThanEqualOrderByDueDateAsc(TaskStatus status, LocalDate date);
 
     long countByArchivedFalseAndStatus(TaskStatus status);
 

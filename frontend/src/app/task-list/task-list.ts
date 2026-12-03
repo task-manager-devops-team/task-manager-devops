@@ -18,6 +18,7 @@ import { Task, TaskPriority, TaskStatus } from '../models/task';
 import { AuthApi } from '../services/auth-api';
 import { TaskApi } from '../services/task-api';
 import { AssignDialog } from './assign-dialog';
+import { CommentsDialog } from './comments-dialog';
 import { DeleteDialog } from './delete-dialog';
 
 @Component({
@@ -49,6 +50,8 @@ export class TaskList implements OnInit {
 
   readonly isManager = this.auth.isProjectManager;
   readonly forbidden = signal(false);
+  /** US17 : message affiché quand un membre tente de supprimer la tâche d'un autre (403). */
+  readonly deleteForbidden = signal(false);
 
   readonly displayedColumns = ['title', 'project', 'assignee', 'priority', 'dueDate', 'status', 'actions'];
 
@@ -239,6 +242,11 @@ export class TaskList implements OnInit {
       });
   }
 
+  /** US15 : ouvre les commentaires de la tâche. */
+  openComments(task: Task): void {
+    this.dialog.open(CommentsDialog, { data: task, width: '560px', maxWidth: '95vw' });
+  }
+
   archive(task: Task): void {
     this.actionError.set(false);
     this.api.archive(task.id, true).subscribe({
@@ -255,9 +263,16 @@ export class TaskList implements OnInit {
       .subscribe((confirmed) => {
         if (!confirmed) return;
         this.actionError.set(false);
+        this.deleteForbidden.set(false);
         this.api.deleteTask(task.id).subscribe({
           next: () => this.tasks.update((list) => list.filter((t) => t.id !== task.id)),
-          error: () => this.actionError.set(true),
+          error: (e: { status?: number }) => {
+            if (e.status === 403) {
+              this.deleteForbidden.set(true);
+            } else {
+              this.actionError.set(true);
+            }
+          },
         });
       });
   }

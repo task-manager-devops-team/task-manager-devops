@@ -20,12 +20,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 
 /** US13 : projets (contrat défini avec le frontend dans la PR #53). */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@WithMockUser(roles = "CHEF_PROJET") // US0 : l'API exige maintenant un utilisateur connecté
 class ProjectControllerIntegrationTest {
 
     @Autowired private MockMvc mockMvc;

@@ -34,7 +34,7 @@ Sous PowerShell, remplace le `\` de fin de ligne par un accent grave `` ` ``.
 Si le conteneur existe déjà : `docker start pg-tasks`.
 
 2. Définir les variables d'environnement (jamais de mot de passe dans le code).
-Seul `DB_PASSWORD` est obligatoire (il doit être identique à `POSTGRES_PASSWORD`),
+`DB_PASSWORD` (identique à `POSTGRES_PASSWORD`) et `JWT_SECRET` sont obligatoires,
 les autres ont une valeur par défaut :
 
 | Variable | Rôle | Valeur par défaut |
@@ -42,6 +42,10 @@ les autres ont une valeur par défaut :
 | `DB_PASSWORD` | Mot de passe de la base | aucune (obligatoire) |
 | `DB_USER` | Utilisateur de la base | `tasks_user` |
 | `DB_URL` | URL JDBC de la base | `jdbc:postgresql://localhost:5432/tasks` |
+| `JWT_SECRET` | Clé de signature des jetons JWT (32 caractères minimum) | aucune (obligatoire) |
+| `FRONTEND_URL` | Adresse du frontend, utilisée dans les liens des mails | `http://localhost:4200` |
+| `SPRING_MAIL_HOST` / `SPRING_MAIL_PORT` | Serveur SMTP. Sans lui, les mails sont écrits dans les logs | aucun |
+| `REMINDER_CRON` | Fréquence du job de rappel d'échéance (cron Spring, `-` le désactive) | `0 0 * * * *` (toutes les heures) |
 
 Linux / macOS :
 
@@ -53,6 +57,7 @@ PowerShell :
 
 ```powershell
 $env:DB_PASSWORD = "<mot_de_passe>"
+$env:JWT_SECRET = "<au_moins_32_caracteres_aleatoires>"
 ```
 
 3. Lancer l'application :
@@ -94,7 +99,59 @@ docker build -t taskmanager-ui:local frontend
 docker run --rm -p 8081:8080 taskmanager-ui:local
 ```
 
-Nginx relaie `/api` vers un service nommé `backend` (prévu dans le futur `docker-compose.yml`).
+Nginx relaie `/api` vers le service `backend` de `docker-compose.yml`.
+
+### Développer le frontend sans backend (faux serveur)
+
+`frontend/mock/mock-api.js` imite l'API sur le port 8080 (données en mémoire, remises à zéro à chaque lancement) :
+
+```bash
+cd frontend
+node mock/mock-api.js   # terminal 1
+npx ng serve            # terminal 2
+```
+
+Comptes du faux serveur : `marwa@test.com` (chef de projet) et `wiam@test.com` (membre), mot de passe `Test1234!`.
+
+## Lancer toute l'application avec Docker Compose
+
+PostgreSQL, MailHog (boîte mail de test), backend et frontend démarrent ensemble.
+
+1. Créer le fichier des secrets à partir de l'exemple (le fichier `.env` est ignoré par Git) :
+
+```powershell
+Copy-Item .env.example .env
+```
+
+2. Ouvrir `.env` et remplacer `DB_PASSWORD` et `JWT_SECRET` (32 caractères minimum).
+
+3. Construire et démarrer :
+
+```bash
+docker compose up --build
+```
+
+4. Ouvrir `http://localhost:8081` (application) et `http://localhost:8025` (MailHog : les mails envoyés).
+
+- Le **premier compte créé** (« Créer un compte ») devient **chef de projet** ; les suivants sont membres.
+- Un membre ajouté par le chef de projet n'a pas encore de mot de passe : il le choisit avec « Mot de passe oublié ».
+  Le mail avec le lien arrive dans MailHog.
+- Rappels d'échéance : avec Docker Compose, le job tourne **chaque minute** pour la démo. Une tâche non terminée
+  dont l'échéance est aujourd'hui ou demain envoie un mail (une seule fois) à son responsable, ou à son créateur
+  si elle n'a pas de responsable.
+- Arrêter : `docker compose down` (les données restent dans le volume `pgdata` ; `docker compose down -v` les efface).
+
+## Sécurité de l'API
+
+- Authentification par jeton **JWT** signé (HS256), valable 60 minutes, sans session côté serveur.
+- Mots de passe chiffrés avec **BCrypt**.
+- Routes publiques : `/api/auth/*`, `/api/health`, `/actuator/health` (healthcheck et smoke test).
+  Toutes les autres répondent **401** sans jeton valide.
+- Rôles : `CHEF_PROJET` et `MEMBRE`. Assigner une tâche, gérer les membres et lire l'historique
+  sont réservés au chef de projet (**403** sinon).
+- Un membre ne supprime que ses tâches (créées par lui ou qui lui sont assignées) et ses commentaires ;
+  le chef de projet peut tout supprimer.
+- Un compte désactivé ne peut plus se connecter (**403**) et son jeton est refusé tout de suite (**401**).
 
 ## Lancer les tests
 

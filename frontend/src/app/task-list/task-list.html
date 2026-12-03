@@ -12,6 +12,12 @@
     <p class="state state-error">Seul le chef de projet peut assigner une tâche.</p>
   }
 
+  @if (deleteForbidden()) {
+    <p class="state state-error">
+      Vous ne pouvez supprimer que vos propres tâches (créées par vous ou qui vous sont assignées).
+    </p>
+  }
+
 <div class="filters">
     <mat-form-field appearance="outline" class="f-search" subscriptSizing="dynamic">
       <mat-label>Rechercher un titre</mat-label>
@@ -146,6 +152,9 @@
             <a mat-icon-button [routerLink]="['/tasks', task.id, 'edit']" aria-label="Modifier la tâche">
               <mat-icon>edit</mat-icon>
             </a>
+            <button mat-icon-button type="button" (click)="openComments(task)" aria-label="Commentaires de la tâche">
+              <mat-icon>chat_bubble_outline</mat-icon>
+            </button>
             @if (isManager()) {
               <a mat-icon-button routerLink="/history" [queryParams]="{ taskId: task.id }" aria-label="Historique de la tâche">
                 <mat-icon>history</mat-icon>

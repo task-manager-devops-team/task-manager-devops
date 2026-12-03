@@ -1,5 +1,13 @@
 package com.example.backend.task.service;
 
+import com.example.backend.auth.service.CurrentUser;
+import com.example.backend.category.domain.Category;
+import com.example.backend.category.repository.CategoryRepository;
+import com.example.backend.history.domain.HistoryAction;
+import com.example.backend.history.service.HistoryService;
+import com.example.backend.history.service.TaskSnapshot;
+import com.example.backend.project.domain.Project;
+import com.example.backend.project.repository.ProjectRepository;
 import com.example.backend.task.domain.Task;
 import com.example.backend.task.dto.TaskFilter;
 import com.example.backend.task.dto.TaskPatchRequest;
@@ -7,18 +15,15 @@ import com.example.backend.task.dto.TaskRequest;
 import com.example.backend.task.dto.TaskResponse;
 import com.example.backend.task.repository.TaskRepository;
 import com.example.backend.task.repository.TaskSpecifications;
-import com.example.backend.category.domain.Category;
-import com.example.backend.category.repository.CategoryRepository;
-import com.example.backend.project.domain.Project;
-import com.example.backend.project.repository.ProjectRepository;
 import com.example.backend.user.domain.User;
 import com.example.backend.user.repository.UserRepository;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.Objects;
+import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
@@ -28,13 +33,18 @@ public class TaskService {
     private final UserRepository userRepository;
     private final ProjectRepository projectRepository;
     private final CategoryRepository categoryRepository;
+    private final CurrentUser currentUser;
+    private final HistoryService history;
 
     public TaskService(TaskRepository repository, UserRepository userRepository,
-            ProjectRepository projectRepository, CategoryRepository categoryRepository) {
+            ProjectRepository projectRepository, CategoryRepository categoryRepository,
+            CurrentUser currentUser, HistoryService history) {
         this.repository = repository;
         this.userRepository = userRepository;
         this.projectRepository = projectRepository;
         this.categoryRepository = categoryRepository;
+        this.currentUser = currentUser;
+        this.history = history;
     }
 
     public List<TaskResponse> list(TaskFilter filter) {
@@ -49,16 +59,43 @@ public class TaskService {
         return TaskResponse.from(find(id));
     }
 
+    @Transactional
     public TaskResponse create(TaskRequest request) {
-        return TaskResponse.from(repository.save(apply(new Task(), request)));
+        if (request.assigneeId() != null) requireManagerToAssign();
+        Task task = apply(new Task(), request);
+        task.setCreatedBy(currentUser.get().orElse(null));
+        task = repository.save(task);
+        history.record(task, HistoryAction.CREATED);
+        return TaskResponse.from(task);
     }
 
+    /**
+     * PUT : un membre peut modifier une tâche, mais pas son responsable (US8).
+     * S'il n'envoie pas de responsable, le responsable actuel est conservé.
+     */
+    @Transactional
     public TaskResponse update(Long id, TaskRequest request) {
-        return TaskResponse.from(repository.save(apply(find(id), request)));
+        Task task = find(id);
+        TaskSnapshot before = TaskSnapshot.of(task);
+        User previousAssignee = task.getAssignee();
+        boolean manager = currentUser.isProjectManager();
+        if (!manager && request.assigneeId() != null && !request.assigneeId().equals(before.assigneeId())) {
+            requireManagerToAssign();
+        }
+        apply(task, request);
+        if (!manager) task.setAssignee(previousAssignee);
+        Task saved = repository.save(task);
+        history.recordChanges(before, saved);
+        return TaskResponse.from(saved);
     }
 
+    @Transactional
     public TaskResponse patch(Long id, TaskPatchRequest request) {
         Task task = find(id);
+        TaskSnapshot before = TaskSnapshot.of(task);
+        if (request.assigneeIdProvided() && !Objects.equals(request.assigneeId(), before.assigneeId())) {
+            requireManagerToAssign();
+        }
         if (request.title() != null) task.setTitle(request.title());
         if (request.description() != null) task.setDescription(request.description());
         if (request.priority() != null) task.setPriority(request.priority());
@@ -74,16 +111,43 @@ public class TaskService {
         if (request.assigneeIdProvided()) {
             task.setAssignee(resolveAssignee(request.assigneeId()));
         }
-        return TaskResponse.from(repository.save(task));
+        Task saved = repository.save(task);
+        history.recordChanges(before, saved);
+        return TaskResponse.from(saved);
     }
 
+    /** US17 : un membre ne supprime que ses tâches (créées par lui ou qui lui sont assignées). */
+    @Transactional
     public void delete(Long id) {
-        repository.delete(find(id));
+        Task task = find(id);
+        if (!currentUser.isProjectManager() && !isOwnTask(task)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Vous ne pouvez supprimer que vos propres tâches");
+        }
+        history.record(task, HistoryAction.DELETED);
+        repository.delete(task);
     }
 
     private Task find(Long id) {
         return repository.findById(id)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Tâche introuvable"));
+    }
+
+    private boolean isOwnTask(Task task) {
+        return currentUser.get()
+                .map(me -> sameUser(task.getCreatedBy(), me) || sameUser(task.getAssignee(), me))
+                .orElse(false);
+    }
+
+    private static boolean sameUser(User user, User me) {
+        return user != null && user.getId().equals(me.getId());
+    }
+
+    /** US8 : seul le chef de projet peut choisir ou changer le responsable d'une tâche. */
+    private void requireManagerToAssign() {
+        if (!currentUser.isProjectManager()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Seul le chef de projet peut assigner une tâche");
+        }
     }
 
     private Task apply(Task task, TaskRequest request) {
@@ -120,9 +184,11 @@ public class TaskService {
                         HttpStatus.BAD_REQUEST, "Projet introuvable"));
     }
 
+    /** Un compte désactivé ne peut pas recevoir de tâche (400). */
     private User resolveAssignee(Long id) {
         if (id == null) return null;
         return userRepository.findById(id)
+                .filter(User::isActive)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Responsable introuvable"));
     }

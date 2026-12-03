@@ -19,11 +19,26 @@ services:
       DB_URL: jdbc:postgresql://db:5432/tasks
       DB_USER: tasks_user
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+      FRONTEND_URL: http://localhost:8081
+      # US16 : mails envoyés à MailHog (boîte mail de test : http://localhost:8025)
+      SPRING_MAIL_HOST: mailhog
+      SPRING_MAIL_PORT: "1025"
+      # Rappels d'échéance vérifiés chaque minute pour la démo (toutes les heures par défaut)
+      REMINDER_CRON: ${REMINDER_CRON:-0 * * * * *}
     ports:
       - "8080:8080"
     depends_on:
       db:
         condition: service_healthy
+      mailhog:
+        condition: service_started
+
+  # US16 : faux serveur mail. Il capture les mails (SMTP 1025) et les affiche sur http://localhost:8025
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "8025:8025"
 
   frontend:
     build: ./frontend
