@@ -15,7 +15,8 @@ public class UserService {
     }
 
     public List<UserResponse> list() {
-        return repository.findAllByOrderByNameAsc().stream()
+        // US9 : seuls les comptes actifs peuvent recevoir des tâches
+        return repository.findAllByActiveTrueOrderByNameAsc().stream()
                 .map(UserResponse::from)
                 .toList();
     }

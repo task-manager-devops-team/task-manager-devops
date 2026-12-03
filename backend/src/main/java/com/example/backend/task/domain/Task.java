@@ -1,6 +1,7 @@
 package com.example.backend.task.domain;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.time.LocalDate;
 import com.example.backend.user.domain.User;
 import com.example.backend.project.domain.Project;
@@ -43,6 +44,15 @@ public class Task {
     @JoinColumn(name = "project_id")
     private Project project;
 
+    /** US16 : auteur de la tâche ; reçoit le rappel s'il n'y a pas de responsable. */
+    @ManyToOne
+    @JoinColumn(name = "created_by_id")
+    private User createdBy;
+
+    /** US16 : date d'envoi du rappel d'échéance (null = pas encore envoyé). */
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
     /** US14 : catégories de la tâche (table de liaison task_categories). */
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(name = "task_categories",
@@ -68,6 +78,10 @@ public class Task {
     public void setAssignee(User assignee) { this.assignee = assignee; }
     public Project getProject() { return project; }
     public void setProject(Project project) { this.project = project; }
+    public User getCreatedBy() { return createdBy; }
+    public void setCreatedBy(User createdBy) { this.createdBy = createdBy; }
+    public Instant getReminderSentAt() { return reminderSentAt; }
+    public void setReminderSentAt(Instant reminderSentAt) { this.reminderSentAt = reminderSentAt; }
     public Set<Category> getCategories() { return categories; }
     public void setCategories(Set<Category> categories) {
         this.categories.clear();

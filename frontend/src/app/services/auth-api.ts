@@ -8,13 +8,14 @@ import {
   RegisterRequest,
   ResetPasswordRequest,
 } from '../models/auth';
+import { environment } from '../../environments/environment';
 
 const TOKEN_KEY = 'taskflow_token';
 
 @Injectable({ providedIn: 'root' })
 export class AuthApi {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = 'http://localhost:8080/api/auth';
+  private readonly baseUrl = `${environment.apiUrl}/auth`;
 
   readonly token = signal<string | null>(sessionStorage.getItem(TOKEN_KEY));
 
