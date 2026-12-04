@@ -1,0 +1,12 @@
+{
+  "name": "taskflow-e2e",
+  "private": true,
+  "description": "Tests de bout en bout (E2E) : un vrai navigateur sur l'application complète",
+  "scripts": {
+    "test": "playwright test",
+    "rapport": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2"
+  }
+}

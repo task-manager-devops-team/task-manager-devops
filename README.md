@@ -174,6 +174,16 @@ cd frontend
 npx ng test --watch=false --coverage
 ```
 
+Tests de bout en bout (Playwright), sur l'application lancée avec Docker Compose et le jeu de démo chargé :
+
+```bash
+cd e2e
+npm ci
+npx playwright install chromium
+npx playwright test
+npx playwright show-report
+```
+
 ## Règles d'équipe
 
 - `main` est protégé : aucune modification directe, tout passe par une pull request.
