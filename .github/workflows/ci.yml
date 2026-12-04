@@ -30,6 +30,14 @@ jobs:
       - name: Compiler et tester
         run: ./mvnw -B verify
 
+      - name: Publier le rapport de couverture JaCoCo
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: couverture-backend
+          path: backend/target/site/jacoco/
+          retention-days: 14
+
   frontend:
     runs-on: ubuntu-latest
     defaults:
