@@ -105,7 +105,55 @@
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
 			</plugin>
-		</plugins>
+		<!-- Couverture de code (pyramide de tests) : rapport + seuil minimal de 80 % des lignes -->
+<plugin>
+<groupId>org.jacoco</groupId>
+<artifactId>jacoco-maven-plugin</artifactId>
+<version>0.8.14</version>
+<configuration>
+<excludes>
+<!-- la méthode main n'est jamais lancée par les tests -->
+<exclude>com/example/backend/BackendApplication.class</exclude>
+</excludes>
+</configuration>
+<executions>
+<execution>
+<id>agent</id>
+<goals>
+<goal>prepare-agent</goal>
+</goals>
+</execution>
+<execution>
+<id>rapport</id>
+<phase>verify</phase>
+<goals>
+<goal>report</goal>
+</goals>
+</execution>
+<execution>
+<id>seuil</id>
+<phase>verify</phase>
+<goals>
+<goal>check</goal>
+</goals>
+<configuration>
+<rules>
+<rule>
+<element>BUNDLE</element>
+<limits>
+<limit>
+<counter>LINE</counter>
+<value>COVEREDRATIO</value>
+<minimum>0.80</minimum>
+</limit>
+</limits>
+</rule>
+</rules>
+</configuration>
+</execution>
+</executions>
+</plugin>
+</plugins>
 	</build>
 
 </project>
