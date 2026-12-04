@@ -162,6 +162,18 @@ cd backend
 ./mvnw -B verify
 ```
 
+`verify` lance trois niveaux de vérification :
+- **tests `*Test`** (Surefire) : tests unitaires (Mockito) et tests d'intégration Spring sur H2 en mémoire ;
+- **tests `*IT`** (Failsafe) : tests d'intégration sur un vrai PostgreSQL 16 démarré par Testcontainers. **Docker doit être lancé** ;
+- **couverture JaCoCo** : le build échoue sous 80 % des lignes (rapport : `backend/target/site/jacoco/index.html`).
+
+Frontend (seuils de couverture dans `angular.json`, rapport : `frontend/coverage/taskmanager-ui/index.html`) :
+
+```bash
+cd frontend
+npx ng test --watch=false --coverage
+```
+
 ## Règles d'équipe
 
 - `main` est protégé : aucune modification directe, tout passe par une pull request.
