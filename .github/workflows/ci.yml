@@ -60,8 +60,16 @@ jobs:
       - name: Auditer les dépendances de production
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Lancer les tests
-        run: npx ng test --watch=false
+      - name: Lancer les tests avec la couverture (seuils dans angular.json)
+        run: npx ng test --watch=false --coverage
+
+      - name: Publier le rapport de couverture frontend
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: couverture-frontend
+          path: frontend/coverage/taskmanager-ui/
+          retention-days: 14
 
       - name: Compiler pour la production
         run: npx ng build
