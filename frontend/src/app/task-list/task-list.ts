@@ -12,6 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatTableModule } from '@angular/material/table';
+import { MatTooltipModule } from '@angular/material/tooltip';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { CategoryRef } from '../models/category';
 import { Task, TaskPriority, TaskStatus } from '../models/task';
@@ -38,6 +39,7 @@ import { DeleteDialog } from './delete-dialog';
     MatMenuModule,
     MatProgressSpinnerModule,
     MatTableModule,
+    MatTooltipModule,
   ],
   templateUrl: './task-list.html',
   styleUrl: './task-list.css',
@@ -69,14 +71,21 @@ export class TaskList implements OnInit {
 
   readonly tasks = signal<Task[]>([]);
 
+  /** Le chef de projet voit toutes les tâches ; un membre seulement les siennes (filtré par le backend). */
+  readonly title = computed(() => (this.isManager() ? 'Toutes les tâches' : 'Mes tâches'));
+
+  // Les filtres peuvent être préremplis par l'URL (liens du tableau de bord, des pages Projets et Catégories).
   readonly search = signal('');
-  readonly statusFilter = signal<TaskStatus | ''>('');
-  readonly priorityFilter = signal<TaskPriority | ''>('');
-  readonly assigneeFilter = signal<number | ''>('');
-  /** US13 : filtre projet, prérempli par ?projectId= depuis la page Projets. */
-  readonly projectFilter = signal<number | ''>(Number(this.route.snapshot.queryParamMap.get('projectId')) || '');
+  readonly statusFilter = signal<TaskStatus | ''>(this.choice('status', ['TODO', 'IN_PROGRESS', 'DONE']));
+  readonly priorityFilter = signal<TaskPriority | ''>(this.choice('priority', ['LOW', 'MEDIUM', 'HIGH']));
+  /** 'none' = tâches sans responsable. */
+  readonly assigneeFilter = signal<number | '' | 'none'>(this.idParam('assigneeId'));
+  /** US13 : filtre projet, prérempli par ?projectId= ('none' = sans projet). */
+  readonly projectFilter = signal<number | '' | 'none'>(this.idParam('projectId'));
   /** US14 : filtre catégorie, prérempli par ?categoryId= depuis la page Catégories. */
   readonly categoryFilter = signal<number | ''>(Number(this.route.snapshot.queryParamMap.get('categoryId')) || '');
+  /** Échéance : 'late' = en retard, 'soon' = aujourd'hui ou demain (cartes du tableau de bord). */
+  readonly dueFilter = signal<'' | 'late' | 'soon'>(this.choice('due', ['late', 'soon']));
   readonly sort = signal<Sort>({ active: '', direction: '' });
 
   readonly assignees = computed(() => {
@@ -110,6 +119,7 @@ export class TaskList implements OnInit {
     const assignee = this.assigneeFilter();
     const project = this.projectFilter();
     const category = this.categoryFilter();
+    const due = this.dueFilter();
     const rank: Record<TaskPriority, number> = { LOW: 0, MEDIUM: 1, HIGH: 2 };
 
     let list = this.tasks().filter(
@@ -118,9 +128,10 @@ export class TaskList implements OnInit {
         (!q || t.title.toLowerCase().includes(q)) &&
         (!status || t.status === status) &&
         (!priority || t.priority === priority) &&
-        (assignee === '' || t.assigneeId === assignee) &&
-        (project === '' || t.projectId === project) &&
-        (category === '' || (t.categoryIds ?? []).includes(category)),
+        (assignee === '' || (assignee === 'none' ? t.assigneeId == null : t.assigneeId === assignee)) &&
+        (project === '' || (project === 'none' ? t.projectId == null : t.projectId === project)) &&
+        (category === '' || (t.categoryIds ?? []).includes(category)) &&
+        (!due || (due === 'late' ? this.dueState(t) === 'late' : ['today', 'soon'].includes(this.dueState(t)))),
     );
 
     const { active, direction } = this.sort();
@@ -154,7 +165,8 @@ export class TaskList implements OnInit {
         this.priorityFilter() ||
         this.assigneeFilter() !== '' ||
         this.projectFilter() !== '' ||
-        this.categoryFilter() !== ''
+        this.categoryFilter() !== '' ||
+        this.dueFilter()
       ),
   );
 
@@ -165,10 +177,57 @@ export class TaskList implements OnInit {
     this.assigneeFilter.set('');
     this.projectFilter.set('');
     this.categoryFilter.set('');
+    this.dueFilter.set('');
+  }
+
+  /** Valeur d'un paramètre d'URL si elle fait partie des valeurs permises, sinon '' (aucun filtre). */
+  private choice<T extends string>(name: string, allowed: T[]): T | '' {
+    const value = this.route.snapshot.queryParamMap.get(name);
+    return allowed.includes(value as T) ? (value as T) : '';
+  }
+
+  /** Identifiant numérique d'un paramètre d'URL, ou 'none' (sans responsable / sans projet). */
+  private idParam(name: string): number | '' | 'none' {
+    const value = this.route.snapshot.queryParamMap.get(name);
+    if (value === 'none') return 'none';
+    return Number(value) || '';
   }
   readonly loading = signal(true);
   readonly error = signal(false);
   readonly actionError = signal(false);
+
+  /** Initiales affichées dans la pastille du responsable (« Marwa Laamarti » -> « ML »). */
+  initials(name: string): string {
+    return name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0].toUpperCase())
+      .join('');
+  }
+
+  /** Couleur stable de la pastille, calculée à partir du nom. */
+  avatarColor(name: string): string {
+    const colors = ['#7b3fa0', '#c2185b', '#1565c0', '#2e7d32', '#ef6c00', '#455a64'];
+    const sum = [...name].reduce((total, char) => total + char.charCodeAt(0), 0);
+    return colors[sum % colors.length];
+  }
+
+  /** État de l'échéance d'une tâche non terminée : en retard, aujourd'hui, demain. */
+  dueState(task: Task): 'late' | 'today' | 'soon' | 'normal' {
+    if (!task.dueDate || task.status === 'DONE') return 'normal';
+    const day = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    if (task.dueDate < day(0)) return 'late';
+    if (task.dueDate === day(0)) return 'today';
+    if (task.dueDate === day(1)) return 'soon';
+    return 'normal';
+  }
+
+  readonly dueLabels: Record<string, string> = { late: 'En retard', today: "Aujourd'hui", soon: 'Demain' };
 
   priorityLabel(priority: TaskPriority): string {
     return this.priorityLabels[priority];

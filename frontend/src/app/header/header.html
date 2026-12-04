@@ -8,13 +8,13 @@
       </div>
     </div>
     <div class="actions">
-      <button mat-icon-button type="button" class="bell" [matMenuTriggerFor]="remindersMenu" aria-label="Rappels d'échéance">
+      <button mat-icon-button type="button" class="bell" [matMenuTriggerFor]="remindersMenu" (menuOpened)="loadReminders()" aria-label="Rappels d'échéance">
         <mat-icon
           aria-hidden="false"
           [matBadge]="reminders().length"
           [matBadgeHidden]="reminders().length === 0"
           matBadgeColor="warn"
-          matBadgeSize="small"
+          matBadgeSize="medium"
           >notifications</mat-icon
         >
       </button>

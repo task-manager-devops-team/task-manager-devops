@@ -100,7 +100,10 @@ describe("US12 : historique des changements", () => {
       .expectOne(`${environment.apiUrl}/tasks`)
       .flush([{ id: 7, title: 'Tâche', priority: 'LOW', status: 'TODO' }]);
     fixture.detectChanges();
-    const link = fixture.nativeElement.querySelector('a[aria-label="Historique de la tâche"]');
-    expect(link.getAttribute('href')).toBe('/history?taskId=7');
+    // Le lien est dans le menu « Plus d'actions » de la ligne
+    (fixture.nativeElement.querySelector('button[aria-label="Plus d\'actions"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const link = document.querySelector('a[href="/history?taskId=7"]');
+    expect(link?.textContent).toContain('Historique');
   });
 });

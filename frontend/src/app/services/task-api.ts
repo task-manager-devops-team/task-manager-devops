@@ -51,7 +51,7 @@ export class TaskApi {
     return this.http.get<User[]>(`${this.baseUrl}/users`);
   }
 
-  getStats(): Observable<Stats> {
-    return this.http.get<Stats>(`${this.baseUrl}/stats`);
+  getStats(days = 14): Observable<Stats> {
+    return this.http.get<Stats>(`${this.baseUrl}/stats`, { params: { days } });
   }
 }

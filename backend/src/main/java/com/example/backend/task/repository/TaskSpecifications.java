@@ -19,8 +19,16 @@ public final class TaskSpecifications {
     }
 
     public static Specification<Task> matching(TaskFilter filter) {
+        return matching(filter, null);
+    }
+
+    /** Même filtre, limité aux tâches de ce responsable quand assigneeId n'est pas null (vue d'un membre). */
+    public static Specification<Task> matching(TaskFilter filter, Long assigneeId) {
         return (Root<Task> root, CriteriaQuery<?> query, CriteriaBuilder criteriaBuilder) -> {
             List<Predicate> predicates = new ArrayList<>();
+            if (assigneeId != null) {
+                predicates.add(criteriaBuilder.equal(root.get("assignee").get("id"), assigneeId));
+            }
             String keyword = filter.q();
             if (keyword != null && !keyword.isBlank()) {
                 String pattern = "%" + escapeLike(keyword.trim().toLowerCase(Locale.ROOT)) + "%";

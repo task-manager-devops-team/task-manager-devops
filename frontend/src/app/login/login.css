@@ -35,9 +35,14 @@
 }
 
 .login-header h1 {
-  margin: 0 0 8px;
+  /* display: table centre le titre sur sa propre ligne ; l'interligne et la marge basse
+     laissent le dégradé couvrir aussi le bas des lettres (p, q, g...) */
+  display: table;
+  margin: 0 auto 6px;
+  padding: 0 2px 0.12em;
   font-size: 1.9rem;
   font-weight: 800;
+  line-height: 1.25;
   letter-spacing: -0.5px;
   background: linear-gradient(90deg, #5f2a85, #c98a96);
   -webkit-background-clip: text;
