@@ -1,39 +1,283 @@
 <section class="page">
-  <h1>Tableau de bord</h1>
+  <header class="dash-head">
+    <div>
+      <h1>Tableau de bord</h1>
+      <p class="subtitle">
+        {{ isTeam() ? "Vue d'ensemble de l'équipe" : 'Vos tâches' }}
+        @if (updatedAt(); as at) {
+          · mis à jour à {{ at | date: 'HH:mm' }}
+        }
+      </p>
+    </div>
+    <div class="head-actions">
+      <div class="period" role="group" aria-label="Période du graphique d'activité">
+        @for (p of periods; track p) {
+          <button type="button" [class.active]="days() === p" [attr.aria-pressed]="days() === p" (click)="setDays(p)">{{ p }} j</button>
+        }
+      </div>
+      <button mat-icon-button type="button" (click)="load()" matTooltip="Actualiser" aria-label="Actualiser">
+        <mat-icon [class.spin]="loading()">refresh</mat-icon>
+      </button>
+    </div>
+  </header>
 
-  @if (loading()) {
+  @if (loading() && !stats()) {
     <div class="state"><mat-spinner [diameter]="32"></mat-spinner></div>
-  } @else if (error()) {
+  } @else if (error() && !stats()) {
     <p class="state error">Impossible de charger les statistiques.</p>
   } @else if (stats(); as s) {
+    <!-- ===== Indicateurs clés : chaque carte ouvre la liste filtrée ===== -->
     <div class="kpis">
-      <mat-card class="kpi"><span class="kpi-value">{{ s.total }}</span><span class="kpi-label">Tâches</span></mat-card>
-      <mat-card class="kpi"><span class="kpi-value">{{ rate() }} %</span><span class="kpi-label">Avancement</span></mat-card>
-      <mat-card class="kpi late"><span class="kpi-value">{{ s.overdue }}</span><span class="kpi-label">En retard</span></mat-card>
+      <a class="kpi" routerLink="/tasks">
+        <span class="kpi-icon"><mat-icon>task_alt</mat-icon></span>
+        <span class="kpi-body">
+          <span class="kpi-value">{{ s.total }}</span>
+          <span class="kpi-label">Tâches actives</span>
+          <span class="kpi-sub">{{ s.byStatus.TODO }} à faire · {{ s.byStatus.IN_PROGRESS }} en cours</span>
+        </span>
+      </a>
+
+      <a class="kpi" [routerLink]="['/tasks']" [queryParams]="{ status: 'DONE' }">
+        <span class="kpi-icon done"><mat-icon>trending_up</mat-icon></span>
+        <span class="kpi-body">
+          <span class="kpi-value">{{ rate() }} %</span>
+          <span class="kpi-label">Avancement</span>
+          <span class="kpi-progress"><span [style.width.%]="rate()"></span></span>
+          <span class="kpi-sub">{{ s.byStatus.DONE }} terminée{{ s.byStatus.DONE > 1 ? 's' : '' }}</span>
+        </span>
+      </a>
+
+      <a class="kpi" [class.alert]="s.overdue > 0" [routerLink]="['/tasks']" [queryParams]="{ due: 'late' }">
+        <span class="kpi-icon late"><mat-icon>error_outline</mat-icon></span>
+        <span class="kpi-body">
+          <span class="kpi-value">{{ s.overdue }}</span>
+          <span class="kpi-label">En retard</span>
+          <span class="kpi-sub">{{ s.overdue > 0 ? 'À traiter en priorité' : 'Aucune tâche en retard' }}</span>
+        </span>
+      </a>
+
+      <a class="kpi" [routerLink]="['/tasks']" [queryParams]="{ due: 'soon' }">
+        <span class="kpi-icon soon"><mat-icon>schedule</mat-icon></span>
+        <span class="kpi-body">
+          <span class="kpi-value">{{ s.dueSoon }}</span>
+          <span class="kpi-label">Échéance &lt; 24 h</span>
+          <span class="kpi-sub">Aujourd'hui ou demain</span>
+        </span>
+      </a>
     </div>
 
-    <div class="charts">
-      <mat-card class="chart">
-        <h2>Par statut</h2>
-        @for (row of statusRows; track row.key) {
-          <div class="bar-row">
-            <span class="bar-label">{{ row.label }}</span>
-            <div class="bar-track"><div [class]="'bar-fill status-' + row.key" [style.width.%]="percent(s.byStatus[row.key])"></div></div>
-            <span class="bar-count">{{ s.byStatus[row.key] }}</span>
+    <div class="grid">
+      <!-- ===== Donut : répartition par statut ===== -->
+      <article class="card span-5">
+        <header class="card-head">
+          <h2>Répartition par statut</h2>
+        </header>
+        @if (s.total === 0) {
+          <p class="empty">Aucune tâche active.</p>
+        } @else {
+          <div class="donut-wrap">
+            <svg class="donut" viewBox="0 0 200 200" role="img" aria-label="Répartition des tâches par statut">
+              <circle cx="100" cy="100" r="70" class="donut-track" />
+              @for (seg of donut(); track seg.key) {
+                <circle
+                  cx="100"
+                  cy="100"
+                  r="70"
+                  class="donut-seg"
+                  transform="rotate(-90 100 100)"
+                  [attr.stroke]="seg.color"
+                  [attr.stroke-dasharray]="seg.dash"
+                  [attr.stroke-dashoffset]="seg.offset"
+                  [class.faded]="hoveredStatus() && hoveredStatus() !== seg.key"
+                  (mouseenter)="hoveredStatus.set(seg.key)"
+                  (mouseleave)="hoveredStatus.set(null)"
+                  (click)="openTasks({ status: seg.key })"
+                />
+              }
+              <text x="100" y="98" class="donut-value">{{ donutCenter().value }}</text>
+              <text x="100" y="120" class="donut-label">{{ donutCenter().label }}</text>
+            </svg>
+            <ul class="legend legend-col">
+              @for (row of statusRows; track row.key) {
+                <li>
+                  <button
+                    type="button"
+                    [class.faded]="hoveredStatus() && hoveredStatus() !== row.key"
+                    (mouseenter)="hoveredStatus.set(row.key)"
+                    (mouseleave)="hoveredStatus.set(null)"
+                    (click)="openTasks({ status: row.key })"
+                  >
+                    <i class="swatch" [style.background]="colors[row.key]"></i>
+                    <span class="legend-label">{{ row.label }}</span>
+                    <strong>{{ s.byStatus[row.key] }}</strong>
+                    <span class="legend-pct">{{ percent(s.byStatus[row.key], s.total) }} %</span>
+                  </button>
+                </li>
+              }
+            </ul>
           </div>
         }
-      </mat-card>
+      </article>
 
-      <mat-card class="chart">
-        <h2>Par priorité</h2>
-        @for (row of priorityRows; track row.key) {
-          <div class="bar-row">
-            <span class="bar-label">{{ row.label }}</span>
-            <div class="bar-track"><div [class]="'bar-fill priority-' + row.key" [style.width.%]="percent(s.byPriority[row.key])"></div></div>
-            <span class="bar-count">{{ s.byPriority[row.key] }}</span>
+      <!-- ===== Colonnes : activité par jour ===== -->
+      <article class="card span-7">
+        <header class="card-head">
+          <h2>Activité sur {{ days() }} jours</h2>
+          <button type="button" class="link-btn" (click)="showTable.set(!showTable())">
+            {{ showTable() ? 'Voir le graphique' : 'Voir les données' }}
+          </button>
+        </header>
+        <ul class="legend legend-row">
+          <li><i class="swatch" style="background: #7b3fa0"></i>Créées <strong>{{ trendTotals().created }}</strong></li>
+          <li><i class="swatch" [style.background]="colors.DONE"></i>Terminées <strong>{{ trendTotals().completed }}</strong></li>
+        </ul>
+
+        @if (showTable()) {
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Jour</th><th>Créées</th><th>Terminées</th></tr></thead>
+              <tbody>
+                @for (d of trend(); track d.date) {
+                  <tr><td>{{ formatDay(d.date) }}</td><td>{{ d.created }}</td><td>{{ d.completed }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <svg
+            class="trend"
+            [attr.viewBox]="'0 0 ' + chart.w + ' ' + chart.h"
+            role="img"
+            aria-label="Tâches créées et terminées par jour"
+            (mousemove)="onTrendMove($event)"
+            (mouseleave)="onTrendLeave()"
+          >
+            @if (hoverIndex() !== null) {
+              <rect class="hover-band" [attr.x]="bandX(hoverIndex()!)" [attr.y]="chart.pad.top" [attr.width]="band()" [attr.height]="chart.h - chart.pad.top - chart.pad.bottom" />
+            }
+            @for (t of yTicks(); track t) {
+              <line class="grid-line" [attr.x1]="chart.pad.left" [attr.x2]="chart.w - chart.pad.right" [attr.y1]="y(t)" [attr.y2]="y(t)" />
+              <text class="axis-label" [attr.x]="chart.pad.left - 8" [attr.y]="y(t) + 4" text-anchor="end">{{ t }}</text>
+            }
+            @for (tick of xTicks(); track tick.i) {
+              <text class="axis-label" [attr.x]="x(tick.i)" [attr.y]="chart.h - 8" text-anchor="middle">{{ shortDay(tick.date) }}</text>
+            }
+            @for (c of columns(); track c.i) {
+              @if (c.created) { <path [attr.d]="c.created" fill="#7b3fa0" /> }
+              @if (c.completed) { <path [attr.d]="c.completed" [attr.fill]="colors.DONE" /> }
+            }
+            <rect class="hit" [attr.x]="chart.pad.left" [attr.y]="chart.pad.top" [attr.width]="chart.w - chart.pad.left - chart.pad.right" [attr.height]="chart.h - chart.pad.top - chart.pad.bottom" />
+          </svg>
+        }
+      </article>
+
+      <!-- ===== Barres : priorités (une seule série, une seule couleur) ===== -->
+      <article class="card" [class.span-4]="isTeam()" [class.span-5]="!isTeam()">
+        <header class="card-head">
+          <h2>Par priorité</h2>
+        </header>
+        <div class="bars">
+          @for (row of priorityRows; track row.key) {
+            <button
+              type="button"
+              class="bar-row"
+              (click)="openTasks({ priority: row.key })"
+              (mousemove)="showTip($event, 'Priorité ' + row.label.toLowerCase(), [{ label: 'Tâches', value: '' + s.byPriority[row.key] }])"
+              (mouseleave)="hideTip()"
+            >
+              <span class="bar-label">{{ row.label }}</span>
+              <span class="bar-track"><span class="bar-fill" [style.width.%]="width(s.byPriority[row.key], priorityMax())"></span></span>
+              <strong class="bar-value">{{ s.byPriority[row.key] }}</strong>
+            </button>
+          }
+        </div>
+      </article>
+
+      <!-- ===== Barres empilées : charge par membre (chef de projet) ===== -->
+      @if (isTeam()) {
+        <article class="card span-8">
+          <header class="card-head">
+            <h2>Charge par membre</h2>
+            <ul class="legend legend-row small">
+              @for (row of statusRows; track row.key) {
+                <li><i class="swatch" [style.background]="colors[row.key]"></i>{{ row.label }}</li>
+              }
+            </ul>
+          </header>
+          <div class="stacks">
+            @for (g of s.byAssignee; track g.name) {
+              <button type="button" class="stack-row" (click)="openGroup('assigneeId', g)" (mousemove)="groupTip($event, g)" (mouseleave)="hideTip()">
+                <span class="stack-name">
+                  <span class="avatar" [class.avatar-empty]="g.id === null">{{ g.id === null ? '?' : initials(g.name) }}</span>
+                  {{ g.name }}
+                </span>
+                <span class="stack-track">
+                  @if (g.total === 0) {
+                    <span class="stack-empty">Aucune tâche</span>
+                  } @else {
+                    <span class="stack" [style.width.%]="width(g.total, assigneeMax())">
+                      @if (g.todo) { <span class="seg" [style.flex]="g.todo" [style.background]="colors.TODO"></span> }
+                      @if (g.inProgress) { <span class="seg" [style.flex]="g.inProgress" [style.background]="colors.IN_PROGRESS"></span> }
+                      @if (g.done) { <span class="seg" [style.flex]="g.done" [style.background]="colors.DONE"></span> }
+                    </span>
+                  }
+                </span>
+                <strong class="bar-value">{{ g.total }}</strong>
+              </button>
+            }
+          </div>
+        </article>
+      }
+
+      <!-- ===== Barres empilées : projets ===== -->
+      <article class="card" [class.span-12]="isTeam()" [class.span-7]="!isTeam()">
+        <header class="card-head">
+          <h2>Avancement par projet</h2>
+          <ul class="legend legend-row small">
+            @for (row of statusRows; track row.key) {
+              <li><i class="swatch" [style.background]="colors[row.key]"></i>{{ row.label }}</li>
+            }
+          </ul>
+        </header>
+        @if (s.byProject.length === 0) {
+          <p class="empty">Aucune tâche active.</p>
+        } @else {
+          <div class="stacks">
+            @for (g of s.byProject; track g.name) {
+              <button type="button" class="stack-row" (click)="openGroup('projectId', g)" (mousemove)="groupTip($event, g)" (mouseleave)="hideTip()">
+                <span class="stack-name">
+                  <mat-icon class="folder">{{ g.id === null ? 'folder_off' : 'folder_open' }}</mat-icon>
+                  {{ g.name }}
+                </span>
+                <span class="stack-track">
+                  <span class="stack" [style.width.%]="width(g.total, projectMax())">
+                    @if (g.todo) { <span class="seg" [style.flex]="g.todo" [style.background]="colors.TODO"></span> }
+                    @if (g.inProgress) { <span class="seg" [style.flex]="g.inProgress" [style.background]="colors.IN_PROGRESS"></span> }
+                    @if (g.done) { <span class="seg" [style.flex]="g.done" [style.background]="colors.DONE"></span> }
+                  </span>
+                </span>
+                <span class="bar-value">
+                  <strong>{{ percent(g.done, g.total) }} %</strong>
+                  <small>{{ g.done }}/{{ g.total }}</small>
+                </span>
+              </button>
+            }
           </div>
         }
-      </mat-card>
+      </article>
+    </div>
+  }
+
+  @if (tip(); as t) {
+    <div class="tooltip" [class.flip]="t.flip" [style.left.px]="t.x + 14" [style.top.px]="t.y + 14" role="tooltip">
+      <div class="tooltip-title">{{ t.title }}</div>
+      @for (line of t.lines; track line.label) {
+        <div class="tooltip-line">
+          @if (line.color) { <i class="swatch" [style.background]="line.color"></i> }
+          <strong>{{ line.value }}</strong>
+          <span>{{ line.label }}</span>
+        </div>
+      }
     </div>
   }
 </section>

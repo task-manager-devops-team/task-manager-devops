@@ -20,6 +20,7 @@ import com.example.backend.user.repository.UserRepository;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -47,9 +48,16 @@ public class TaskService {
         this.history = history;
     }
 
+    /** Le chef de projet voit toutes les tâches ; un membre ne voit que celles qui lui sont assignées. */
     public List<TaskResponse> list(TaskFilter filter) {
         validate(filter);
-        return repository.findAll(TaskSpecifications.matching(filter))
+        Long onlyAssignee = null;
+        if (!currentUser.isProjectManager()) {
+            Optional<User> me = currentUser.get();
+            if (me.isEmpty()) return List.of();
+            onlyAssignee = me.get().getId();
+        }
+        return repository.findAll(TaskSpecifications.matching(filter, onlyAssignee))
                 .stream()
                 .map(TaskResponse::from)
                 .toList();
@@ -63,7 +71,10 @@ public class TaskService {
     public TaskResponse create(TaskRequest request) {
         if (request.assigneeId() != null) requireManagerToAssign();
         Task task = apply(new Task(), request);
-        task.setCreatedBy(currentUser.get().orElse(null));
+        User me = currentUser.get().orElse(null);
+        task.setCreatedBy(me);
+        // Un membre crée ses propres tâches : elles lui sont assignées (il les retrouve dans sa liste).
+        if (me != null && !currentUser.isProjectManager()) task.setAssignee(me);
         task = repository.save(task);
         history.record(task, HistoryAction.CREATED);
         return TaskResponse.from(task);

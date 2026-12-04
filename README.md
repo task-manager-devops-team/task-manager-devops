@@ -151,6 +151,8 @@ docker compose up --build
   sont réservés au chef de projet (**403** sinon).
 - Un membre ne supprime que ses tâches (créées par lui ou qui lui sont assignées) et ses commentaires ;
   le chef de projet peut tout supprimer.
+- Visibilité : le chef de projet voit toutes les tâches ; un membre ne voit que les tâches qui lui sont assignées
+  (une tâche créée par un membre lui est assignée automatiquement). Le tableau de bord suit la même règle.
 - Un compte désactivé ne peut plus se connecter (**403**) et son jeton est refusé tout de suite (**401**).
 
 ## Lancer les tests

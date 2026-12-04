@@ -38,6 +38,14 @@ public interface TaskRepository extends JpaRepository<Task, Long>, JpaSpecificat
     /** US16 : tâches non archivées, pas dans ce statut, dont l'échéance est au plus tard à cette date. */
     List<Task> findByArchivedFalseAndStatusNotAndDueDateLessThanEqualOrderByDueDateAsc(TaskStatus status, LocalDate date);
 
+    /** Tableau de bord : tâches actives de toute l'équipe, ou d'un seul responsable. */
+    List<Task> findByArchivedFalse();
+
+    List<Task> findByArchivedFalseAndAssignee_Id(Long assigneeId);
+
+    /** Tableau de bord d'un membre : toutes ses tâches, archivées comprises (pour la courbe). */
+    List<Task> findByAssignee_Id(Long assigneeId);
+
     long countByArchivedFalseAndStatus(TaskStatus status);
 
     long countByArchivedFalseAndPriority(Priority priority);

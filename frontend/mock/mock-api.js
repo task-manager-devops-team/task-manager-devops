@@ -383,19 +383,68 @@ async function handle(req, res) {
       return send(res, 204);
     }
   }
+  // Tableau de bord : equipe pour le chef de projet, ses taches pour un membre (meme contrat que le backend)
   if (method === 'GET' && path === '/api/stats') {
-    const active = tasks.filter((t) => !t.archived);
+    const team = user.role === 'CHEF_PROJET';
+    const mine = (t) => team || t.assigneeId === user.id;
+    const active = tasks.filter((t) => !t.archived && mine(t));
     const today = day(0);
+    const tomorrow = day(1);
     const count = (key, values) => Object.fromEntries(values.map((v) => [v, active.filter((t) => t[key] === v).length]));
+    const group = (id, name, list) => ({
+      id,
+      name,
+      total: list.length,
+      todo: list.filter((t) => t.status === 'TODO').length,
+      inProgress: list.filter((t) => t.status === 'IN_PROGRESS').length,
+      done: list.filter((t) => t.status === 'DONE').length,
+    });
+    const byAssignee = [];
+    if (team) {
+      users
+        .filter((u) => u.active)
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .forEach((u) => byAssignee.push(group(u.id, u.name, active.filter((t) => t.assigneeId === u.id))));
+      const unassigned = active.filter((t) => t.assigneeId == null);
+      if (unassigned.length) byAssignee.push(group(null, 'Non assigné', unassigned));
+    }
+    const byProject = projects
+      .map((p) => group(p.id, p.name, active.filter((t) => t.projectId === p.id)))
+      .filter((g) => g.total > 0)
+      .sort((a, b) => b.total - a.total);
+    const withoutProject = active.filter((t) => t.projectId == null);
+    if (withoutProject.length) byProject.push(group(null, 'Sans projet', withoutProject));
+    const days = Math.min(90, Math.max(7, Number(url.searchParams.get('days')) || 14));
+    const ids = new Set(tasks.filter(mine).map((t) => t.id));
+    const trend = Array.from({ length: days }, (_, i) => {
+      const date = day(i - days + 1);
+      const events = history.filter((h) => h.at.slice(0, 10) === date && (team || ids.has(h.taskId)));
+      return {
+        date,
+        created: events.filter((h) => h.action === 'CREATED').length,
+        completed: events.filter((h) => h.action === 'STATUS_CHANGED' && h.to === 'DONE').length,
+      };
+    });
     return send(res, 200, {
+      scope: team ? 'TEAM' : 'MINE',
       total: active.length,
       overdue: active.filter((t) => t.status !== 'DONE' && t.dueDate && t.dueDate < today).length,
+      dueSoon: active.filter((t) => t.status !== 'DONE' && t.dueDate && t.dueDate >= today && t.dueDate <= tomorrow).length,
       byStatus: count('status', STATUSES),
       byPriority: count('priority', PRIORITIES),
+      byAssignee,
+      byProject,
+      trend,
     });
   }
-  if (method === 'GET' && path === '/api/tasks') return send(res, 200, tasks.map(toResponse));
+
+  // Le chef de projet voit toutes les taches ; un membre seulement celles qui lui sont assignees
+  if (method === 'GET' && path === '/api/tasks') {
+    const visible = user.role === 'CHEF_PROJET' ? tasks : tasks.filter((t) => t.assigneeId === user.id);
+    return send(res, 200, visible.map(toResponse));
+  }
   if (method === 'POST' && path === '/api/tasks') {
+    if (body.assigneeId != null && user.role !== 'CHEF_PROJET') return error(res, 403, 'only CHEF_PROJET can assign');
     const message = invalidTask(body, false);
     if (message) return error(res, 400, message);
     const task = {
@@ -406,7 +455,8 @@ async function handle(req, res) {
       dueDate: body.dueDate || null,
       status: body.status || 'TODO',
       archived: false,
-      assigneeId: body.assigneeId ?? null,
+      // un membre cree ses propres taches : elles lui sont assignees
+      assigneeId: user.role === 'CHEF_PROJET' ? (body.assigneeId ?? null) : user.id,
       projectId: body.projectId ?? null,
       categoryIds: [...new Set(body.categoryIds ?? [])],
       createdById: user.id,
