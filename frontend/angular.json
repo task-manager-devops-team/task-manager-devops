@@ -71,7 +71,7 @@
         "test": {
           "builder": "@angular/build:unit-test",
           "options": {
-            "coverageReporters": ["html", "text-summary"],
+            "coverageReporters": ["html", "text-summary", "lcov"],
             "coverageThresholds": {
               "lines": 80,
               "statements": 78,
