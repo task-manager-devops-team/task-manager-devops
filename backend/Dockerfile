@@ -1,11 +1,24 @@
 # ---- Étape 1 : build ----
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /app
+# Réessaie les téléchargements Maven en cas de coupure réseau ponctuelle
+ENV MAVEN_OPTS="-Dmaven.wagon.http.retryHandler.count=5"
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+RUN chmod +x mvnw
+RUN for i in 1 2 3 4 5; do \
+      ./mvnw -B -q dependency:go-offline && exit 0; \
+      echo "Telechargement Maven echoue (essai $i/5), nouvel essai dans 15 s"; \
+      sleep 15; \
+    done; \
+    exit 1
 COPY src/ src/
-RUN ./mvnw -B -q package -DskipTests
+RUN for i in 1 2 3; do \
+      ./mvnw -B -q package -DskipTests && exit 0; \
+      echo "Build Maven echoue (essai $i/3), nouvel essai dans 15 s"; \
+      sleep 15; \
+    done; \
+    exit 1
 
 # ---- Étape 2 : exécution ----
 FROM eclipse-temurin:21-jre
