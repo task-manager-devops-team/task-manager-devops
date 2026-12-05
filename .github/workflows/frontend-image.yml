@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@v5
 
       - name: Préparer Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Construire l'image en local pour le scan
         uses: docker/build-push-action@v6
