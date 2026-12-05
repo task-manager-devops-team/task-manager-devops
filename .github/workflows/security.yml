@@ -1,0 +1,44 @@
+name: Sécurité
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  trivy-config-secrets:
+    name: trivy-config-secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v5
+
+      - name: Scan des secrets et de la configuration (Trivy)
+        run: |
+          docker run --rm -v "$PWD:/project" aquasec/trivy:0.70.0 fs \
+            --scanners secret,misconfig \
+            --severity HIGH,CRITICAL \
+            --format sarif \
+            --output /project/trivy-config.sarif \
+            --exit-code 1 \
+            /project
+
+      - name: Conserver le rapport SARIF
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: trivy-config-sarif
+          path: trivy-config.sarif
+          if-no-files-found: warn
+
+      - name: Envoyer le rapport vers l'onglet Security
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-config.sarif
