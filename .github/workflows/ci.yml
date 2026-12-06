@@ -9,6 +9,12 @@ on:
 permissions:
   contents: read
 
+# Un seul run à la fois par branche : sur main, les runs attendent leur tour
+# (jamais deux analyses Sonar en même temps) ; sur une PR, un nouveau push annule l'ancien run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   backend:
     runs-on: ubuntu-latest
