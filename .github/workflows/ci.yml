@@ -31,6 +31,15 @@ jobs:
           java-version: '21'
           cache: maven
 
+      - name: Télécharger Maven (avec essais)
+        run: |
+          for i in 1 2 3 4 5; do
+            ./mvnw -B -q --version && exit 0
+            echo "Téléchargement Maven échoué (essai $i/5), nouvel essai dans 15 s"
+            sleep 15
+          done
+          exit 1
+
       - name: Compiler et tester
         run: ./mvnw -B verify
 
