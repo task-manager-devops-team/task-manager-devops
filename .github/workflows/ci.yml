@@ -74,6 +74,9 @@ jobs:
       - name: Installer les dépendances
         run: npm ci
 
+      - name: Lint (ESLint)
+        run: npx ng lint
+
       - name: Auditer les dépendances de production
         run: npm audit --omit=dev --audit-level=high
 
