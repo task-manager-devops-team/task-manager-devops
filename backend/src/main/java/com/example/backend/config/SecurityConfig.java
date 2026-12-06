@@ -1,6 +1,9 @@
 package com.example.backend.config;
 
 import com.example.backend.user.repository.UserRepository;
+import com.example.backend.monitoring.MetricsTokenFilter;
+import org.springframework.core.annotation.Order;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -50,6 +53,23 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)));
+        return http.build();
+    }
+
+    /**
+     * Prometheus lit /actuator/prometheus avec un jeton (variable METRICS_TOKEN).
+     * Sans jeton configure, l'endpoint repond 401 a tout le monde.
+     */
+    @Bean
+    @Order(1)
+    SecurityFilterChain metricsFilterChain(HttpSecurity http, @Value("${app.metrics.token:}") String token)
+            throws Exception {
+        http
+                .securityMatcher("/actuator/prometheus")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                .addFilterBefore(new MetricsTokenFilter(token), AuthorizationFilter.class);
         return http.build();
     }
 
