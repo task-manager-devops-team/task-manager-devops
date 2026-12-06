@@ -26,6 +26,8 @@ services:
       SPRING_MAIL_PORT: "1025"
       # Rappels d'échéance vérifiés chaque minute pour la démo (toutes les heures par défaut)
       REMINDER_CRON: ${REMINDER_CRON:-0 * * * * *}
+      # Monitoring : jeton lu par Prometheus (vide = /actuator/prometheus repond 401)
+      METRICS_TOKEN: ${METRICS_TOKEN:-}
     ports:
       - "8080:8080"
     depends_on:
@@ -47,5 +49,42 @@ services:
     depends_on:
       - backend
 
+  # Supervision : ne demarre qu'avec "docker compose --profile monitoring up"
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=2d
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - promdata:/prometheus
+    secrets:
+      - metrics_token
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 256m
+    depends_on:
+      - backend
+      - alertmanager
+
+  alertmanager:
+    image: prom/alertmanager:v0.28.1
+    profiles: ["monitoring"]
+    volumes:
+      - ./monitoring/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+    ports:
+      - "127.0.0.1:9093:9093"
+    mem_limit: 64m
+    depends_on:
+      - mailhog
+
+secrets:
+  metrics_token:
+    environment: METRICS_TOKEN
+
 volumes:
   pgdata:
+  promdata:
