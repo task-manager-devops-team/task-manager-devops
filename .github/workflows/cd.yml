@@ -1,0 +1,110 @@
+name: CD
+
+# Déploiement continu sur le runner auto-hébergé (label "deploy") :
+# - chaque commit vert sur main part automatiquement en staging (http://localhost:8181) ;
+# - puis en production (http://localhost:8281) après approbation (GitHub Environment "production") ;
+# - rollback automatique si le test de santé échoue (deploy/deploy.ps1) ;
+# - rollback manuel : Actions > CD > Run workflow, avec l'environnement et la version voulue.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environnement:
+        description: Environnement cible
+        type: choice
+        options: [staging, production]
+        default: staging
+      version:
+        description: "Tag des images à déployer (ex. sha-<commit complet> ou 1.1.0)"
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  # Même image que celle testée par la CI : on ne reconstruit jamais
+  IMAGE_TAG: ${{ inputs.version || format('sha-{0}', github.event.workflow_run.head_sha) }}
+
+jobs:
+  staging:
+    if: >-
+      (github.event_name == 'workflow_run'
+        && github.event.workflow_run.conclusion == 'success'
+        && github.event.workflow_run.event == 'push')
+      || (github.event_name == 'workflow_dispatch' && inputs.environnement == 'staging')
+    runs-on: [self-hosted, deploy]
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    environment:
+      name: staging
+      url: http://localhost:8181
+    defaults:
+      run:
+        # Windows PowerShell 5.1, sans bloquer les scripts .ps1 du dépôt
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+    steps:
+      - name: Récupérer les fichiers de déploiement
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Se connecter à ghcr.io (déconnexion automatique en fin de job)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Déployer en staging (rollback automatique si échec)
+        run: ./deploy/deploy.ps1 -Projet taskflow-staging -Tag "$env:IMAGE_TAG" -Port $env:APP_PORT
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          APP_PORT: ${{ vars.APP_PORT }}
+          MAIL_PORT: ${{ vars.MAIL_PORT }}
+
+  production:
+    needs: staging
+    if: >-
+      !cancelled() && (
+        (github.event_name == 'workflow_run' && needs.staging.result == 'success')
+        || (github.event_name == 'workflow_dispatch' && inputs.environnement == 'production'))
+    runs-on: [self-hosted, deploy]
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    environment:
+      name: production
+      url: http://localhost:8281
+    defaults:
+      run:
+        # Windows PowerShell 5.1, sans bloquer les scripts .ps1 du dépôt
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+    steps:
+      - name: Récupérer les fichiers de déploiement
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Se connecter à ghcr.io (déconnexion automatique en fin de job)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Déployer en production (rollback automatique si échec)
+        run: ./deploy/deploy.ps1 -Projet taskflow-prod -Tag "$env:IMAGE_TAG" -Port $env:APP_PORT
+        env:
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          APP_PORT: ${{ vars.APP_PORT }}
+          MAIL_PORT: ${{ vars.MAIL_PORT }}

@@ -205,3 +205,16 @@ Le workflow `.github/workflows/ci.yml` build et teste le projet à chaque push e
 Le job `frontend` de `ci.yml` installe les dépendances (`npm ci`), audite celles de production (`npm audit`, seuil high), lance les tests puis construit l'application.
 
 Le workflow `.github/workflows/frontend-image.yml` construit l'image du frontend, la scanne avec Trivy (failles HIGH et CRITICAL corrigeables), puis la publie sur `ghcr.io/task-manager-devops-team/taskflow-frontend` avec les tags `sha-<commit>` et `latest` à chaque fusion dans `main`.
+## Déploiement continu (CD)
+
+Chaque commit vert sur `main` est déployé automatiquement par le workflow `CD` (`.github/workflows/cd.yml`) sur un runner GitHub auto-hébergé (label `deploy`) :
+
+| Environnement | Application | MailHog | Déclenchement |
+|---|---|---|---|
+| staging | http://localhost:8181 | http://localhost:8125 | automatique après la CI |
+| production | http://localhost:8281 | http://localhost:8225 | après approbation dans GitHub (environnement `production`) |
+
+- Les images déployées sont celles construites et testées par la CI (`ghcr.io/task-manager-devops-team/taskflow-*:sha-<commit>`) : rien n'est reconstruit.
+- `deploy/deploy.ps1` lance la version, vérifie `/api/health` et **revient automatiquement à la version précédente** si elle ne répond pas.
+- Rollback manuel : *Actions → CD → Run workflow*, choisir l'environnement et la version (`sha-<commit>` ou `1.1.0`).
+- Secrets (`DB_PASSWORD`, `JWT_SECRET`) et ports (`APP_PORT`, `MAIL_PORT`) : *Settings → Environments*.
