@@ -1,5 +1,11 @@
 # task-manager-devops
 
+[![CI](https://github.com/task-manager-devops-team/task-manager-devops/actions/workflows/ci.yml/badge.svg)](https://github.com/task-manager-devops-team/task-manager-devops/actions/workflows/ci.yml)
+[![Quality Gate backend](https://sonarcloud.io/api/project_badges/measure?project=task-manager-devops-team_taskflow-backend&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=task-manager-devops-team_taskflow-backend)
+[![Couverture backend](https://sonarcloud.io/api/project_badges/measure?project=task-manager-devops-team_taskflow-backend&metric=coverage)](https://sonarcloud.io/summary/new_code?id=task-manager-devops-team_taskflow-backend)
+[![Quality Gate frontend](https://sonarcloud.io/api/project_badges/measure?project=task-manager-devops-team_taskflow-frontend&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=task-manager-devops-team_taskflow-frontend)
+[![Couverture frontend](https://sonarcloud.io/api/project_badges/measure?project=task-manager-devops-team_taskflow-frontend&metric=coverage)](https://sonarcloud.io/summary/new_code?id=task-manager-devops-team_taskflow-frontend)
+
 Application de gestion des tâches avec pipeline CI/CD et déploiement automatisé
 (Spring Boot, Angular, PostgreSQL, Docker, GitHub Actions).
 
