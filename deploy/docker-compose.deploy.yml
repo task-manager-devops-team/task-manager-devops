@@ -1,0 +1,58 @@
+# Déploiement continu (staging et production).
+# Pas de build ici : on lance les images DÉJÀ construites, scannées et testées par la CI (ghcr.io).
+# Un nom de projet par environnement => conteneurs, réseau et base de données séparés :
+#   docker compose -p taskflow-staging -f deploy/docker-compose.deploy.yml up -d --wait
+# Variables fournies par le workflow CD (GitHub Environments) :
+#   IMAGE_TAG, DB_PASSWORD, JWT_SECRET, APP_PORT, MAIL_PORT
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: tasks
+      POSTGRES_USER: tasks_user
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tasks_user -d tasks"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  backend:
+    image: ghcr.io/task-manager-devops-team/taskflow-backend:${IMAGE_TAG:?IMAGE_TAG manquant}
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/tasks
+      DB_USER: tasks_user
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD manquant}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET manquant}
+      FRONTEND_URL: http://localhost:${APP_PORT:?APP_PORT manquant}
+      SPRING_MAIL_HOST: mailhog
+      SPRING_MAIL_PORT: "1025"
+    # Pas de port publié : le backend n'est joignable que par le frontend (Nginx, /api)
+    depends_on:
+      db:
+        condition: service_healthy
+      mailhog:
+        condition: service_started
+    restart: unless-stopped
+
+  mailhog:
+    image: mailhog/mailhog:v1.0.1
+    ports:
+      - "${MAIL_PORT:?MAIL_PORT manquant}:8025"
+    restart: unless-stopped
+
+  frontend:
+    image: ghcr.io/task-manager-devops-team/taskflow-frontend:${IMAGE_TAG:?IMAGE_TAG manquant}
+    ports:
+      - "${APP_PORT:?APP_PORT manquant}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
