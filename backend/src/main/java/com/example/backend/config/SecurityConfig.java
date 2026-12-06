@@ -66,7 +66,6 @@ public class SecurityConfig {
             throws Exception {
         http
                 .securityMatcher("/actuator/prometheus")
-                .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .addFilterBefore(new MetricsTokenFilter(token), AuthorizationFilter.class);
