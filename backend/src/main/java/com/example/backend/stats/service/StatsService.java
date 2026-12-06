@@ -53,6 +53,7 @@ public class StatsService {
         this.currentUser = currentUser;
     }
 
+    @Transactional(readOnly = true)
     public StatsResponse compute() {
         return compute(DEFAULT_DAYS);
     }

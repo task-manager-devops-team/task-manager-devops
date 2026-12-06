@@ -9,7 +9,7 @@ import java.util.List;
 
 public class TaskPatchRequest {
 
-    @Pattern(regexp = ".*\\S.*", message = "must not be blank")
+    @Pattern(regexp = "\\s*\\S.*", message = "must not be blank")
     @Size(max = 120)
     private String title;
 

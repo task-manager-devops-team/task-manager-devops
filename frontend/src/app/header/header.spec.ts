@@ -48,7 +48,7 @@ describe('Header : rappels d’échéance (US16)', () => {
     fixture = TestBed.createComponent(Header);
     fixture.detectChanges();
     await fixture.whenStable();
-    http.expectNone(url);
+    expect(() => http.expectNone(url)).not.toThrow();
   });
 
   it('libellé : en retard, aujourd’hui ou demain', () => {

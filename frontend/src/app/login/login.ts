@@ -55,7 +55,7 @@ export class Login {
     this.auth.login(this.form.getRawValue()).subscribe({
       next: () => {
         this.loading.set(false);
-        this.router.navigate(['/dashboard']);
+        void this.router.navigate(['/dashboard']);
       },
       error: (error: HttpErrorResponse) => {
         this.loading.set(false);

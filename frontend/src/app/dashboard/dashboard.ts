@@ -279,7 +279,7 @@ export class Dashboard implements OnInit {
   // ---------- Navigation vers la liste filtrée ----------
   openTasks(params: Record<string, string | number>): void {
     this.hideTip();
-    this.router.navigate(['/tasks'], { queryParams: params });
+    void this.router.navigate(['/tasks'], { queryParams: params });
   }
 
   openGroup(kind: 'assigneeId' | 'projectId', group: GroupCount): void {
