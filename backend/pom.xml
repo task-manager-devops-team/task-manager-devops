@@ -174,7 +174,36 @@
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-failsafe-plugin</artifactId>
 			</plugin>
-		</plugins>
+		
+                        <!-- Code style: Checkstyle, rules as warnings for now -->
+                        <plugin>
+                                <groupId>org.apache.maven.plugins</groupId>
+                                <artifactId>maven-checkstyle-plugin</artifactId>
+                                <version>3.6.0</version>
+                                <dependencies>
+                                        <dependency>
+                                                <groupId>com.puppycrawl.tools</groupId>
+                                                <artifactId>checkstyle</artifactId>
+                                                <version>10.21.4</version>
+                                        </dependency>
+                                </dependencies>
+                                <configuration>
+                                        <configLocation>${project.basedir}/checkstyle.xml</configLocation>
+                                        <consoleOutput>true</consoleOutput>
+                                        <includeTestSourceDirectory>false</includeTestSourceDirectory>
+                                        <violationSeverity>error</violationSeverity>
+                                </configuration>
+                                <executions>
+                                        <execution>
+                                                <id>style</id>
+                                                <phase>verify</phase>
+                                                <goals>
+                                                        <goal>check</goal>
+                                                </goals>
+                                        </execution>
+                                </executions>
+                        </plugin>
+                </plugins>
 	</build>
 
 </project>
