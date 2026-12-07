@@ -26,7 +26,7 @@ jobs:
         working-directory: backend
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -75,7 +75,7 @@ jobs:
         working-directory: frontend
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
@@ -136,7 +136,7 @@ jobs:
       IMAGE: ghcr.io/task-manager-devops-team/taskflow-backend
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Préparer Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -199,7 +199,7 @@ jobs:
       JWT_SECRET: cle-e2e-ci-uniquement-pour-les-tests-0123456789
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
 
       - name: Démarrer l'application complète
         run: docker compose up -d --build --wait --wait-timeout 300
