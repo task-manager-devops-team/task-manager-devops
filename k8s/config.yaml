@@ -11,6 +11,7 @@ data:
   SPRING_MAIL_PORT: "1025"
   REMINDER_CRON: "0 * * * * *"
   JAVA_TOOL_OPTIONS: "-XX:MaxRAMPercentage=60"
+  SERVER_FORWARD_HEADERS_STRATEGY: "none"
 ---
 apiVersion: v1
 kind: ConfigMap
