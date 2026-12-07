@@ -151,7 +151,7 @@ jobs:
             type=semver,pattern={{version}}
 
       - name: Construire l'image (sans publier) pour le scan
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./backend
           load: true
@@ -180,7 +180,7 @@ jobs:
 
       - name: Publier l'image sur ghcr.io
         if: github.event_name != 'pull_request'
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./backend
           push: true
