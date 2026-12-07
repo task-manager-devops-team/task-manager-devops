@@ -26,6 +26,13 @@ spec:
       labels:
         app: db
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
       - name: postgres
         image: postgres:16
@@ -43,6 +50,11 @@ spec:
             secretKeyRef:
               name: taskflow-secret
               key: DB_PASSWORD
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: ["ALL"]
         readinessProbe:
           exec:
             command: ["pg_isready", "-U", "tasks_user", "-d", "tasks"]
@@ -51,6 +63,10 @@ spec:
         volumeMounts:
         - name: data
           mountPath: /var/lib/postgresql/data
+        - name: tmp
+          mountPath: /tmp
+        - name: run
+          mountPath: /var/run/postgresql
         resources:
           requests:
             memory: 128Mi
@@ -60,6 +76,10 @@ spec:
       - name: data
         persistentVolumeClaim:
           claimName: pgdata
+      - name: tmp
+        emptyDir: {}
+      - name: run
+        emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
