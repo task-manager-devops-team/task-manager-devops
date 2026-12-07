@@ -14,8 +14,13 @@ Application de gestion des tâches avec pipeline CI/CD et déploiement automatis
 - `backend/` : API Spring Boot (Java 21, Maven)
 - `frontend/` : application Angular
 - `docker/` : Dockerfiles et configuration
-- `infra/` : scripts d'infrastructure et de déploiement
+- `infra/` : Terraform et Ansible (Infrastructure as Code)
 - `.github/workflows/` : pipelines CI/CD
+- `deploy/` : Docker Compose de déploiement et script de déploiement avec retour arrière
+- `monitoring/` : Prometheus, Alertmanager et Grafana
+- `k8s/` : manifestes Kubernetes
+- `e2e/` : tests de bout en bout (Playwright)
+- `scripts/` : scripts utilitaires
 
 ## Prérequis
 
@@ -218,3 +223,51 @@ Chaque commit vert sur `main` est déployé automatiquement par le workflow `CD`
 - `deploy/deploy.ps1` lance la version, vérifie `/api/health` et **revient automatiquement à la version précédente** si elle ne répond pas.
 - Rollback manuel : *Actions → CD → Run workflow*, choisir l'environnement et la version (`sha-<commit>` ou `1.1.0`).
 - Secrets (`DB_PASSWORD`, `JWT_SECRET`) et ports (`APP_PORT`, `MAIL_PORT`) : *Settings → Environments*.
+
+## Supervision (Prometheus, Alertmanager, Grafana)
+
+La supervision ne démarre qu'avec le profil `monitoring` de Docker Compose.
+
+1. Dans `.env`, ajouter `METRICS_TOKEN` (jeton qui protège `/actuator/prometheus`, sans lui l'endpoint répond 401) et `GRAFANA_ADMIN_PASSWORD` (mot de passe de Grafana). Ne jamais les commiter.
+2. Démarrer l'application et la supervision :
+
+```powershell
+docker compose --profile monitoring up -d --build
+```
+
+Adresses :
+
+| Service      | Adresse               | Rôle                                         |
+| ------------ | --------------------- | -------------------------------------------- |
+| Prometheus   | http://localhost:9090 | Collecte les métriques du backend (toutes les 30 s, conservées 2 jours) |
+| Alertmanager | http://localhost:9093 | Gère les alertes envoyées par Prometheus     |
+| Grafana      | http://localhost:3000 | Tableau de bord Taskflow (chargé automatiquement), identifiant `admin` |
+
+Ces ports ne sont ouverts que sur `127.0.0.1` (accessibles uniquement depuis la machine).
+
+Alertes définies dans `monitoring/prometheus/alerts.yml` :
+
+| Alerte          | Condition                                  | Durée | Gravité  |
+| --------------- | ------------------------------------------ | ----- | -------- |
+| `BackendDown`   | Prometheus ne joint plus le backend        | 1 min | critical |
+| `ErrorRateHigh` | plus de 5 % de réponses HTTP 5xx           | 2 min | warning  |
+| `LatencyP95High`| latence p95 supérieure à 1 seconde         | 5 min | warning  |
+
+Arrêter : `docker compose --profile monitoring down`.
+
+## Infrastructure as Code (Terraform et Ansible)
+
+Le dossier `infra/` décrit l'environnement dans des fichiers : Terraform **crée** l'infrastructure, Ansible la **configure et la lance**. Les images viennent de ghcr.io (celles testées par la CI).
+
+### Terraform (`infra/terraform`)
+
+Crée un réseau, un volume PostgreSQL et 4 conteneurs : base de données, MailHog, backend, frontend. L'application répond sur `http://localhost:8381` et MailHog sur `http://localhost:8325` (variables `app_port` et `mail_port`).
+
+Pour déployer une autre version : `-var "image_tag=sha-<commit>"`. Supprimer tout : `terraform destroy`.
+Les secrets peuvent aussi être mis dans `terraform.tfvars`. Ce fichier et `terraform.tfstate` sont ignorés par Git.
+
+### Ansible (`infra/ansible`)
+
+Le playbook génère les secrets (une seule fois, dans `infra/ansible/generated/`, ignoré par Git), écrit le fichier `.env`, lance `deploy/docker-compose.deploy.yml`, puis attend que `/api/health` réponde. L'application est sur `http://localhost:8481` et MailHog sur `http://localhost:8425`. Ansible s'utilise sous Linux ou WSL.
+
+Relancer le playbook ne change rien si tout est déjà conforme.
