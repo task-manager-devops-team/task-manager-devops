@@ -1,0 +1,57 @@
+---
+- name: Preparer et lancer l'environnement taskflow-ansible
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    projet: taskflow-ansible
+    image_tag: sha-9939e3a4d20aab6e6f66f0d919fb9c4b2447432a
+    app_port: 8481
+    mail_port: 8425
+    racine: "{{ playbook_dir }}/../.."
+    dossier_genere: "{{ playbook_dir }}/generated"
+    fichier_env: "{{ playbook_dir }}/generated/.env"
+  tasks:
+    - name: Creer le dossier des fichiers generes
+      ansible.builtin.file:
+        path: "{{ dossier_genere }}"
+        state: directory
+
+    - name: Ecrire le fichier .env (secrets generes une seule fois)
+      ansible.builtin.copy:
+        dest: "{{ fichier_env }}"
+        content: |
+          IMAGE_TAG={{ image_tag }}
+          APP_PORT={{ app_port }}
+          MAIL_PORT={{ mail_port }}
+          DB_PASSWORD={{ lookup('ansible.builtin.password', dossier_genere ~ '/db_password length=24 chars=ascii_letters,digits') }}
+          JWT_SECRET={{ lookup('ansible.builtin.password', dossier_genere ~ '/jwt_secret length=40 chars=ascii_letters,digits') }}
+
+    - name: Lancer la pile avec docker compose
+      ansible.builtin.command:
+        argv:
+          - docker
+          - compose
+          - -p
+          - "{{ projet }}"
+          - --env-file
+          - "{{ fichier_env }}"
+          - -f
+          - "{{ racine }}/deploy/docker-compose.deploy.yml"
+          - up
+          - -d
+          - --wait
+          - --wait-timeout
+          - "180"
+      register: compose
+      changed_when: "'Created' in compose.stderr or 'Recreated' in compose.stderr or 'Started' in compose.stderr"
+
+    - name: Attendre que l'application reponde (healthcheck)
+      ansible.builtin.uri:
+        url: "http://localhost:{{ app_port }}/api/health"
+        status_code: 200
+      register: sante
+      retries: 20
+      delay: 6
+      until: sante.status == 200
+      changed_when: false
