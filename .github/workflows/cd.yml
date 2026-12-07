@@ -70,11 +70,54 @@ jobs:
           APP_PORT: ${{ vars.APP_PORT }}
           MAIL_PORT: ${{ vars.MAIL_PORT }}
 
-  production:
+  e2e-staging:
     needs: staging
+    runs-on: [self-hosted, deploy]
+    timeout-minutes: 20
+    defaults:
+      run:
+        # Windows PowerShell 5.1, sans bloquer les scripts .ps1 du dépôt
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -Command ". '{0}'"
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Charger les données de démo sur staging
+        run: |
+          docker cp scripts/seed-demo.sql taskflow-staging-db-1:/tmp/seed-demo.sql
+          docker exec taskflow-staging-db-1 psql -U tasks_user -d tasks -v ON_ERROR_STOP=1 -f /tmp/seed-demo.sql
+          if ($LASTEXITCODE -ne 0) { throw "Chargement des données de démo en échec" }
+
+      - name: Installer Playwright et Chromium
+        working-directory: e2e
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { throw "npm ci en échec" }
+          npx playwright install chromium
+          if ($LASTEXITCODE -ne 0) { throw "Installation de Chromium en échec" }
+
+      - name: Lancer les tests E2E sur staging
+        working-directory: e2e
+        env:
+          BASE_URL: http://localhost:8181
+        run: |
+          npx playwright test
+          if ($LASTEXITCODE -ne 0) { throw "Tests E2E en échec sur staging" }
+
+      - name: Publier le rapport Playwright
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapport-e2e-staging
+          path: e2e/playwright-report/
+          retention-days: 14
+  production:
+    needs: [staging, e2e-staging]
     if: >-
       !cancelled() && (
-        (github.event_name == 'workflow_run' && needs.staging.result == 'success')
+        (github.event_name == 'workflow_run' && needs.e2e-staging.result == 'success')
         || (github.event_name == 'workflow_dispatch' && inputs.environnement == 'production'))
     runs-on: [self-hosted, deploy]
     timeout-minutes: 20
